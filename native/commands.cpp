@@ -235,7 +235,7 @@ void Window::action(QString key) {
             else
                 notice("Mark not set");
         }
-        if (op == "clear") {
+        if (op == "picker") {
             ++query;
             ++selectID;
             selection = {};
@@ -244,6 +244,9 @@ void Window::action(QString key) {
             hitRanges.clear();
             hit = -1;
             message.clear();
+            dragging = false;
+            save();
+            list(Library);
         }
     }
     update();

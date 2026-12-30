@@ -102,7 +102,7 @@ priv fn key(mut r: Reader, k: str) -> str {
     let n = std.num.max(1, count)
     r.prefix = 0
     r.count = 0
-    if k == "Escape" { return "clear" }
+    if k == "Escape" { return "picker" }
     if k.starts_with(":") { return command(mut r, k[1..k.len()]) }
     if prefix == 1 && k == "g" { return jump(mut r, n) }
     if prefix == 2 && k == "z" {

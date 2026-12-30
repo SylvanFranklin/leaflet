@@ -12,7 +12,7 @@ On a Mac, use `open -a Leaflet "My Book.pdf"`. The library reads Raymarch’s
 `[extensions.pdf]` paths and exclusions, then adds your Leaflet folders. It
 never scans `node_modules`. A blank query shows the newest modifications first.
 Type parts of the filename in any order. Use arrows or Ctrl-n/p and Return.
-Escape clears the filter or returns to your document.
+Escape from a PDF returns to the picker. In the picker it clears the filter or resumes your document.
 
 == Reading
 #table(
@@ -24,7 +24,7 @@ Escape clears the filter or returns to your document.
   [`+` · `-` · `:zoom 175` · `f w`], [Zoom relative to fit. Reset to fit page or width.],
   [`o` · `t` · `M` · `[ ]`], [Search files, chapters or marks. Step between chapters.],
   [`ma` · `'a` · `Ctrl-o/i`], [Set or recall mark a. Jump back or forward.],
-  [`/` · `n N` · Escape], [Search document text, visit hits or clear search.],
+  [`/` · `n N` · Escape], [Search document text, visit hits or return to the picker.],
   [`s` · `p`], [Type a link label to follow or preview. Press Return to jump from a preview or Escape to dismiss. Right-click an internal link to preview it.],
   [`y` · `D` · `:define maple`], [Drag to select, double-click a word, copy it or look it up. With no selection, D prompts for a word.],
   [`d` · `F` · `:lights`], [Toggle dark rendering, fullscreen or the three macOS window buttons. The native title bar stays resizable.],
@@ -34,8 +34,7 @@ Escape clears the filter or returns to your document.
 == Preferences
 Leaflet creates `~/.config/leaflet/config.toml` on first launch. Use `:config`
 to open it and `:reload` to apply edits. Set `traffic_lights = false` under
-`[reader]` to keep the macOS controls hidden. Use `dark = true` to start in
-dark mode. Both files follow `XDG_CONFIG_HOME` when set. Reading positions
+`[reader]` to keep the macOS controls hidden. The default theme uses white monospace text on black. Set `dark = false` for light mode. Both files follow `XDG_CONFIG_HOME` when set. Reading positions
 and marks are stored separately in the application data directory.
 Runtime toggles leave the TOML file untouched.
 

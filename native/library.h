@@ -12,7 +12,7 @@ struct Settings {
     QStringList roots, lists;
     QMap<QString, QString> collections;
     QSet<QString> skip{"node_modules"};
-    bool dark = false, lights = true, width = false;
+    bool dark = true, lights = true, width = false;
     int step = 60, zoom = 100, cache = 128;
     QMap<QString, QString> keys;
     QString dictionary, warning;

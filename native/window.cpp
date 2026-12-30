@@ -17,6 +17,7 @@ Window::Window()
         QFile::setPermissions(configFile, QFile::ReadOwner | QFile::WriteOwner);
     setWindowTitle("Leaflet");
     setWindowIcon(QIcon(logo));
+    setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     setMinimumSize(490, 360);
     resize(960, 760);
     setAcceptDrops(true);
@@ -293,12 +294,12 @@ void Window::changeEvent(QEvent *event) {
 void Window::theme() {
     QPalette pal = QApplication::palette();
     bool dark = prefs.dark;
-    QColor bg(dark ? "#19171a" : "#fcfaf8"), fg(dark ? "#f6f1ee" : "#28232a");
+    QColor bg(dark ? "#000000" : "#fcfaf8"), fg(dark ? "#ffffff" : "#28232a");
     pal.setColor(QPalette::Window, bg);
-    pal.setColor(QPalette::Base, dark ? QColor("#282529") : QColor("#ffffff"));
+    pal.setColor(QPalette::Base, dark ? QColor("#000000") : QColor("#ffffff"));
     pal.setColor(QPalette::Text, fg);
     pal.setColor(QPalette::WindowText, fg);
-    pal.setColor(QPalette::PlaceholderText, dark ? QColor("#afa5ae") : QColor("#887e82"));
+    pal.setColor(QPalette::PlaceholderText, dark ? QColor("#ffffff") : QColor("#887e82"));
     pal.setColor(QPalette::Highlight, QColor("#a8143e"));
     pal.setColor(QPalette::HighlightedText, Qt::white);
     setPalette(pal);
@@ -307,13 +308,14 @@ void Window::theme() {
     auto edit = pal;
     edit.setColor(QPalette::Base, Qt::transparent);
     input.setPalette(edit);
+    lights();
     update();
 }
 void Window::arrange() {
     int inset = qMax(28, (width() - 780) / 2);
     input.setGeometry(picker() ? QRect(inset + 46, 104, width() - 2 * inset - 62, 46)
                                : QRect(34, height() - 32, width() - 52, 32));
-    QFont f = picker() ? font() : QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    QFont f = font();
     f.setPixelSize(picker() ? 17 : 14);
     input.setFont(f);
     first = qMax(0, qMin(first, selected));
@@ -335,6 +337,7 @@ void Window::help() {
         label->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
         layout->addRow(label, new QLabel(info));
     };
+    line("Esc", "Return to the PDF picker");
     line("o   t   M", "Library, contents, marks");
     line("↑ ↓   Ctrl-n/p   ↵", "Choose a result and open it");
     line("j k   h l", "Scroll vertically or horizontally");
@@ -345,7 +348,7 @@ void Window::help() {
     line("s   p   ↵", "Follow a link, preview it, jump from preview");
     line("[   ]", "Previous or next chapter");
     line("ma   'a", "Set or visit mark a");
-    line("/   n N   Esc", "Search, next, previous, clear");
+    line("/   n N   Esc", "Search, next, previous, picker");
     line("+ −   f w   zz", "Zoom, fit page or width, center");
     line("y   D", "Copy selection or look up word");
     line("d   F   :lights", "Dark mode, fullscreen, window buttons");

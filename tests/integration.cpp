@@ -103,12 +103,19 @@ class Smoke {
             Window w;
             w.show();
             WAIT(!w.scanning && w.matches.size() == 3);
-            w.grab().save("dashboard.png");
+            CHECK(w.prefs.dark);
+            CHECK(w.palette().window().color() == Qt::black);
+            CHECK(w.palette().windowText().color() == Qt::white);
+            CHECK(QFontInfo(w.font()).fixedPitch());
+            CHECK(QFontInfo(w.input.font()).fixedPitch());
+            auto dashboard = w.grab();
+            CHECK(dashboard.toImage().pixelColor(1, 1) == Qt::black);
+            dashboard.save("dashboard.png");
             w.prefs.collections["notes"] = QFileInfo(base + "/sub").canonicalFilePath();
             w.input.setText("@notes dis");
             CHECK(w.matches.size() == 1);
             w.input.clear();
-            w.action(":dark");
+            w.action(":set dark");
             CHECK(w.prefs.dark);
             w.action(":set light");
             CHECK(!w.prefs.dark);
@@ -147,7 +154,9 @@ class Smoke {
             }
             w.action(":4");
             WAIT(w.framePage == 4 && w.frameDark);
-            w.action("o");
+            QTest::keyClick(&w, Qt::Key_Escape);
+            CHECK(w.mode == Window::Library && w.input.isVisible());
+            CHECK(w.hits.isEmpty() && !w.searching);
             CHECK(w.matches.size() == 3);
             w.escape();
             CHECK(w.mode == Window::Reading);
@@ -175,6 +184,7 @@ class Smoke {
             w.open(path);
             WAIT(w.framePage == 4);
             CHECK(w.marks["a"] == 2);
+            CHECK(w.frameDark);
             w.open(root + "/missing.pdf");
             CHECK(w.framePage == 4 && !w.message.isEmpty());
         }

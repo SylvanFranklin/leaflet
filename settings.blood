@@ -81,7 +81,7 @@ priv fn settings(local: [u8], raymarch: [u8]) -> Preferences {
         if !item.value.is_empty() { roots.push(item.value.clone()) }
     }
     Preferences {
-        dark: reader.get_bool("dark") ?? false,
+        dark: reader.get_bool("dark") ?? true,
         lights: reader.get_bool("traffic_lights") ?? true,
         width: (reader.get_str("fit") ?? "page") == "width",
         zoom: std.num.clamp(reader.get_int("zoom") ?? 100, 20, 800),

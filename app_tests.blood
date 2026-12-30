@@ -32,7 +32,7 @@ test "escape cancels a count and clears the pending mark key" {
     let r = sample()
     assert key(mut r, "9") == "pending"
     assert key(mut r, "m") == "pending"
-    assert key(mut r, "Escape") == "clear"
+    assert key(mut r, "Escape") == "picker"
     assert key(mut r, "J") == "jump"
     assert r.page == 3
     assert key(mut r, "m") == "pending"

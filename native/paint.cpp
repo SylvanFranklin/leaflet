@@ -1,8 +1,8 @@
 #include "window.h"
 #include <cmath>
 
-static void type(QPainter &p, int px, QColor color, QFont::Weight weight = QFont::Normal, bool mono = false) {
-    auto font = mono ? QFontDatabase::systemFont(QFontDatabase::FixedFont) : QApplication::font();
+static void type(QPainter &p, int px, QColor color, QFont::Weight weight = QFont::Normal) {
+    auto font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     font.setPixelSize(px);
     font.setWeight(weight);
     p.setFont(font);
@@ -15,8 +15,8 @@ static void label(QPainter &p, QRect r, QString text, Qt::Alignment side = Qt::A
 void Window::drawPicker(QPainter &p) {
     bool dark = prefs.dark;
     auto fg = palette().windowText().color();
-    QColor muted(dark ? "#aba2a9" : "#796d74"), accent(dark ? "#ff87a4" : "#9a153b");
-    QColor rule(dark ? "#3e383c" : "#e8e1df");
+    QColor muted(dark ? "#ffffff" : "#796d74"), accent(dark ? "#ffffff" : "#9a153b");
+    QColor rule(dark ? "#444444" : "#e8e1df");
     int x = qMax(28, (width() - 780) / 2), w = width() - 2 * x;
     p.fillRect(rect(), palette().window());
     p.drawPixmap(QRect(x - 6, 29, 62, 62), logo);
@@ -53,7 +53,7 @@ void Window::drawPicker(QPainter &p) {
         int index = matches[i];
         const auto &item = rows[index];
         if (active) {
-            p.setBrush(dark ? QColor("#48242f") : QColor("#f6e7eb"));
+            p.setBrush(dark ? QColor("#680d2a") : QColor("#f6e7eb"));
             p.setPen(Qt::NoPen);
             p.drawRoundedRect(QRectF(x, y, w, 54), 9, 9);
         }
@@ -113,7 +113,7 @@ void Window::drawPicker(QPainter &p) {
 void Window::drawPage(QPainter &p) {
     bool dark = prefs.dark;
     auto fg = palette().windowText().color();
-    p.fillRect(rect(), dark ? QColor("#151416") : QColor("#e8e6e5"));
+    p.fillRect(rect(), dark ? QColor("#000000") : QColor("#e8e6e5"));
     p.save();
     p.setClipRect(0, 0, width(), height() - 32);
     if (framePage == r.page && frameDark == dark && !frame.isNull()) {
@@ -140,7 +140,7 @@ void Window::drawPage(QPainter &p) {
     drawHints(p);
     int y = height() - 32;
     p.fillRect(0, y, width(), 32, palette().window());
-    type(p, 13, fg, QFont::Normal, true);
+    type(p, 13, fg, QFont::Normal);
     if (mode != Reading) {
         label(p, {12, y, 22, 32}, mode == Command ? ":" : mode == Search ? "/" : mode == Define ? "D" : "*");
         return;
@@ -168,7 +168,7 @@ void Window::paintEvent(QPaintEvent *) {
         drawPicker(p);
         mode = current;
         p.fillRect(0, height() - 50, width(), 50, palette().window());
-        type(p, 14, palette().windowText().color(), QFont::Medium, true);
+        type(p, 14, palette().windowText().color(), QFont::Medium);
         label(p, {12, height() - 32, 22, 32}, mode == Command ? ":" : mode == Password ? "*" : "D");
     } else
         drawPage(p);
@@ -198,7 +198,7 @@ void Window::drawHints(QPainter &p) {
             p.setBrush(QColor("#a5143c"));
             p.setPen(Qt::white);
             p.drawRoundedRect(tag, 4, 4);
-            type(p, 14, Qt::white, QFont::Bold, true);
+            type(p, 14, Qt::white, QFont::Bold);
             label(p, tag, h.code, Qt::AlignHCenter);
         }
     }

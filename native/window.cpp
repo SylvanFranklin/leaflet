@@ -1,6 +1,24 @@
 #include "window.h"
 #include <cmath>
 
+QFont readerFont() {
+    // Some platforms return the regular UI font for FixedFont, especially
+    // without a desktop session. Check what Qt resolved before drawing.
+    static const QFont font = [] {
+        auto fixed = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        if (QFontInfo(fixed).fixedPitch()) return fixed;
+        for (auto family : {"Menlo", "DejaVu Sans Mono", "Liberation Mono", "Courier New"}) {
+            if (QFontDatabase::isFixedPitch(family)) return QFont(family);
+        }
+        for (const auto &family : QFontDatabase::families())
+            if (QFontDatabase::isFixedPitch(family)) return QFont(family);
+        fixed.setStyleHint(QFont::Monospace);
+        fixed.setFixedPitch(true);
+        return fixed;
+    }();
+    return font;
+}
+
 static QString directory() {
     return qEnvironmentVariable("XDG_CONFIG_HOME", QDir::homePath() + "/.config");
 }
@@ -17,7 +35,7 @@ Window::Window()
         QFile::setPermissions(configFile, QFile::ReadOwner | QFile::WriteOwner);
     setWindowTitle("Leaflet");
     setWindowIcon(QIcon(logo));
-    setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    setFont(readerFont());
     setMinimumSize(490, 360);
     resize(960, 760);
     setAcceptDrops(true);
@@ -277,7 +295,7 @@ void Window::define(QString word) {
 
 void Window::lights() {
 #ifdef Q_OS_MACOS
-    if (isVisible()) trafficLights(this, prefs.lights);
+    if (isVisible() && qApp->platformName() == "cocoa") trafficLights(this, prefs.lights);
 #endif
 }
 void Window::showEvent(QShowEvent *event) {
@@ -334,7 +352,7 @@ void Window::help() {
     layout->setContentsMargins(28, 24, 28, 24);
     auto line = [&](QString keys, QString info) {
         auto label = new QLabel(keys);
-        label->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        label->setFont(readerFont());
         layout->addRow(label, new QLabel(info));
     };
     line("Esc", "Return to the PDF picker");

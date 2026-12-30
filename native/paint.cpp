@@ -2,7 +2,7 @@
 #include <cmath>
 
 static void type(QPainter &p, int px, QColor color, QFont::Weight weight = QFont::Normal) {
-    auto font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    auto font = readerFont();
     font.setPixelSize(px);
     font.setWeight(weight);
     p.setFont(font);

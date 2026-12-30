@@ -101,6 +101,7 @@ class Smoke {
         CHECK(doc.select(3, center, center, true).text.contains("maple"));
         {
             Window w;
+            w.setAttribute(Qt::WA_ShowWithoutActivating);
             w.show();
             WAIT(!w.scanning && w.matches.size() == 3);
             CHECK(w.prefs.dark);
@@ -143,7 +144,11 @@ class Smoke {
             w.action("/");
             QTest::keyClicks(&w.input, "maple");
             QTest::keyClick(&w.input, Qt::Key_Return);
-            WAIT(!w.searching && w.framePage == 3 && w.hit == 0);
+            if (!QTest::qWaitFor([&] { return !w.searching && w.framePage == 3 && w.hit == 0; }, 10000)) {
+                qWarning() << "Search state" << w.mode << w.searching << w.hit << w.hits.size()
+                           << w.r.page << w.framePage << w.requested << w.message;
+                qFatal("Missing search result");
+            }
             CHECK(w.r.y > 0);
             w.action("d");
             WAIT(w.frameDark);

@@ -4,6 +4,8 @@
 #include <QtWidgets>
 #include <atomic>
 
+QFont readerFont();
+
 class Window : public QWidget {
     enum Mode { Library, Contents, Marks, Reading, Command, Search, Define, Password };
     Mode mode = Library, origin = Library;

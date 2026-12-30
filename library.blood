@@ -1,0 +1,60 @@
+namespace leaflet
+
+// The host normalizes and case-folds once per filename. Each token can match
+// anywhere in the stem. Prefer runs and starts of words over scattered letters.
+priv fn score_token(q: [u8], name: [u8]) -> i64 {
+    let j: u64 = 0
+    let points: i64 = 0
+    let previous = false
+    let boundary = true
+    for i in 0..name.len() {
+        let c = name[i]
+        if c == q[j] {
+            points += 16
+            if previous { points += 14 }
+            if boundary { points += 20 }
+            if i == 0 { points += 12 }
+            j += 1
+            if j == q.len() { return points }
+            previous = true
+        } else {
+            if j > 0 && points > 1 { points -= 1 }
+            previous = false
+        }
+        boundary = c == 32 || c == 45 || c == 95 || c == 46 || c == 47
+    }
+    -1
+}
+
+priv fn score(q: [u8], name: [u8]) -> i64 {
+    let total: i64 = 0
+    let start: u64 = 0
+    for i in 0..=q.len() {
+        if i == q.len() || q[i] == 32 {
+            if i > start {
+                let part = score_token(q[start..i], name)
+                if part < 0 { return -1 }
+                total += part
+            }
+            start = i + 1
+        }
+    }
+    if total == 0 { return 0 }
+    total * 1024 - std.num.min(name.len(), 1023).to_i64()
+}
+
+// A packed, NUL-separated catalog crosses the ABI once per query.
+@export("leaf_rank")
+pub fn rank(q: [u8], catalog: [u8], mut scores: [i64]) -> u64 {
+    let start: u64 = 0
+    let index: u64 = 0
+    for i in 0..catalog.len() {
+        if catalog[i] == 0 {
+            if index == scores.len() { break }
+            scores[index] = score(q, catalog[start..i])
+            start = i + 1
+            index += 1
+        }
+    }
+    index
+}

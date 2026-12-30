@@ -1,0 +1,8 @@
+namespace leaflet
+
+test "unordered search tokens and word bonuses" {
+    assert score("rs", "red sky") > score("rs", "reverse")
+    assert score("sky rd", "red sky") > 0
+    assert score("zzz", "red sky") == -1
+    assert score(" ", "red sky") == 0
+}

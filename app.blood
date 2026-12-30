@@ -1,0 +1,172 @@
+namespace leaflet
+
+// All offsets are logical pixels. Page numbers are one-based, including marks.
+@repr(C)
+pub struct Reader {
+    pub page: i64
+    pub pages: i64
+    pub zoom: i64
+    pub x: i64
+    pub y: i64
+    pub step: i64
+    pub width: i64
+    pub height: i64
+    pub paper_w: i64
+    pub paper_h: i64
+    pub count: i64
+    pub prefix: i64
+    pub fit_width: i64
+}
+
+priv fn write_result(value: str, mut dst: [u8]) -> u64 {
+    if value.len() <= dst.len() {
+        for i in 0..value.len() { dst[i] = value.byte(i) }
+    }
+    value.len()
+}
+
+@export("leaf_toml")
+pub fn config(data: [u8], mut dst: [u8]) -> u64 {
+    let text = std.text.from_utf8_slice(data) ?? { return 0 }
+    let doc = toml.parse(text) ?? { return 0 }
+    write_result(toml.encode_json(doc, false), mut dst)
+}
+
+@export("leaf_layout")
+pub fn layout(mut r: Reader, w: f64, h: f64) {
+    let across = std.num.max(1, r.width - 40).to_f64() / w
+    let down = std.num.max(1, r.height - 24).to_f64() / h
+    let fit = if r.fit_width == 1 { across } else { std.num.min(across, down) }
+    let scale = std.num.min(fit * r.zoom.to_f64() / 100.0, 32000.0 / std.num.max(w, h))
+    r.paper_w = std.num.max(1, (w * scale + 0.5).to_i64())
+    r.paper_h = std.num.max(1, (h * scale + 0.5).to_i64())
+    r.x = std.num.clamp(r.x, 0, std.num.max(0, r.paper_w - r.width))
+    r.y = std.num.clamp(r.y, 0, std.num.max(0, r.paper_h - r.height))
+}
+
+priv fn jump(mut r: Reader, page: i64) -> str {
+    r.page = std.num.clamp(page, 1, std.num.max(1, r.pages))
+    r.y = 0
+    r.x = 0
+    "jump"
+}
+
+priv fn vertical(mut r: Reader, delta: i64) -> str {
+    let end = std.num.max(0, r.paper_h - r.height)
+    if delta > 0 && r.y >= end && r.page < r.pages {
+        r.page += 1
+        r.y = 0
+    } else if delta < 0 && r.y == 0 && r.page > 1 {
+        r.page -= 1
+        r.y = 32000
+    } else {
+        r.y = std.num.clamp(r.y + delta, 0, end)
+    }
+    "draw"
+}
+
+priv fn magnify(mut r: Reader, percent: i64) -> str {
+    let next = std.num.clamp(percent, 20, 800)
+    let cx = std.num.min(r.width, r.paper_w) / 2
+    let cy = std.num.min(r.height, r.paper_h) / 2
+    r.x = std.num.max(0, (r.x + cx) * next / r.zoom - r.width / 2)
+    r.y = std.num.max(0, (r.y + cy) * next / r.zoom - r.height / 2)
+    r.zoom = next
+    "draw"
+}
+
+priv fn command(mut r: Reader, input: str) -> str {
+    let s = input.trim()
+    if let_number(s) is .Some(n) { return jump(mut r, n) }
+    if s.starts_with("open ") { return s }
+    if s.starts_with("define ") { return s }
+    if s.starts_with("zoom ") && let_number(s[5..s.len()]) is .Some(z) {
+        return magnify(mut r, z)
+    }
+    match s {
+        "q" | "quit" => "quit"
+        "o" | "open" | "library" => "library"
+        "set dark" | "set light" | "dark" | "lights" | "reload" | "help" | "toc" | "marks" | "config" | "define" | "fullscreen" | "rescan" => s
+        "fit" | "width" => {
+            r.fit_width = if s == "width" { 1 } else { 0 }
+            r.zoom = 100
+            r.x = 0
+            r.y = 0
+            "draw"
+        }
+        _ => "unknown"
+    }
+}
+
+priv fn let_number(s: str) -> Option<i64> {
+    let n = std.num.parse_u64(s) ?? { return .None }
+    .Some(std.num.min(n, 2147483647).to_i64())
+}
+
+priv fn key(mut r: Reader, k: str) -> str {
+    let prefix = r.prefix
+    let count = r.count
+    let n = std.num.max(1, count)
+    r.prefix = 0
+    r.count = 0
+    if k == "Escape" { return "clear" }
+    if k.starts_with(":") { return command(mut r, k[1..k.len()]) }
+    if prefix == 1 && k == "g" { return jump(mut r, n) }
+    if prefix == 2 && k == "z" {
+        r.y = std.num.max(0, (r.paper_h - r.height) / 2)
+        return "draw"
+    }
+    if prefix == 3 { return "mark $k" }
+    if prefix == 4 { return "recall $k" }
+    if k.len() == 1 && (k != "0" || count > 0) && let_number(k) is .Some(digit) {
+        r.count = std.num.min(999999, count * 10 + digit)
+        return "pending"
+    }
+    match k {
+        "g" | "z" | "m" | "'" | "`" => {
+            r.prefix = match k { "g" => 1, "z" => 2, "m" => 3, _ => 4 }
+            r.count = count
+            "pending"
+        }
+        "G" => jump(mut r, if count == 0 { r.pages } else { n })
+        "J" | "PageDown" | "C-f" | "Space" | "Right" => jump(mut r, r.page + n)
+        "K" | "PageUp" | "C-b" | "Backspace" | "Left" => jump(mut r, r.page - n)
+        "j" | "Down" => vertical(mut r, n * r.step)
+        "k" | "Up" => vertical(mut r, -n * r.step)
+        "C-d" => vertical(mut r, n * r.height / 2)
+        "C-u" => vertical(mut r, -n * r.height / 2)
+        "h" | "l" => {
+            let dx = if k == "h" { -r.step } else { r.step }
+            r.x = std.num.clamp(r.x + dx * n, 0, std.num.max(0, r.paper_w - r.width))
+            "draw"
+        }
+        "0" => { r.x = 0
+            r.y = 0
+            "draw" }
+        "+" | "=" => magnify(mut r, r.zoom + 10 * n)
+        "-" => magnify(mut r, r.zoom - 10 * n)
+        "w" => command(mut r, "width")
+        "f" => command(mut r, "fit")
+        "F" => "fullscreen"
+        "o" | "C-p" => "library"
+        "d" => "dark"
+        "D" => "define"
+        "t" => "toc"
+        "M" => "marks"
+        "C-o" => "back"
+        "C-i" => "forward"
+        "/" => "search"
+        "n" => "next"
+        "N" => "previous"
+        "?" => "help"
+        "y" => "copy"
+        "q" => "quit"
+        _ => ""
+    }
+}
+
+@export("leaf_key")
+pub fn dispatch(mut reader: Reader, data: [u8], mut dst: [u8]) -> u64 {
+    let k = std.text.from_utf8_slice(data) ?? { return 0 }
+    write_result(key(mut reader, k), mut dst)
+}

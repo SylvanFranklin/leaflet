@@ -1,0 +1,36 @@
+namespace leaflet
+
+priv fn sample() -> Reader {
+    Reader { page: 2, pages: 42, width: 640, height: 824, paper_w: 600, paper_h: 800, x: 0, y: 0, step: 40, zoom: 100, count: 0, prefix: 0, fit_width: 0 }
+}
+test "Vim counts, jumps, command and zoom" {
+    let r = sample()
+    assert key(mut r, "3") == "pending"
+    assert key(mut r, "0") == "pending"
+    assert key(mut r, "G") == "jump"
+    assert r.page == 30
+    assert key(mut r, "g") == "pending"
+    assert key(mut r, "g") == "jump"
+    assert r.page == 1
+    assert key(mut r, ":zoom 900") == "draw"
+    assert r.zoom == 800
+}
+
+test "fit width and scrolling across different page sizes" {
+    let r = sample()
+    assert key(mut r, "w") == "draw"
+    layout(mut r, 300.0, 800.0)
+    assert r.paper_h == 1600
+    assert key(mut r, "k") == "draw"
+    layout(mut r, 300.0, 600.0)
+    assert r.y == 376 && r.page == 1
+    assert key(mut r, "j") == "draw"
+    assert r.page == 2 && r.y == 0
+}
+
+test "TOML handles arrays and ignores comments" {
+    let buf = Vec.filled<u8>(100, 0)
+    let n = config("[extensions.pdf]\npaths=['~'] # home", mut buf.items.slice_mut(0, 100))
+    assert n > 0 && n < 100
+    assert config("[broken", mut buf.items.slice_mut(0, 100)) == 0
+}

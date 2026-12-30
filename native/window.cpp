@@ -548,7 +548,9 @@ void Window::help() {
         label->setFont(readerFont());
         layout->addRow(label, new QLabel(info));
     };
-    line("⌘K   ⌘⇧D", "Command palette, download reference");
+    line(QKeySequence("Ctrl+K").toString(QKeySequence::NativeText) + "   " +
+             QKeySequence("Ctrl+Shift+D").toString(QKeySequence::NativeText),
+         "Command palette, download reference");
     line("Esc", "Dismiss a panel or return to the picker");
     line("o   t   M", "Library, chapters, marks");
     line("#paper #typst #outline #locked #djvu", "Combine tags to filter the library");

@@ -133,7 +133,8 @@ void Window::drawPicker(QPainter &p) {
         const bool outline = selected < matches.size() && books[matches[selected]].details.chapters;
         status = outline ? "↵ Open    Ctrl+T Chapters    ? Help" : "↵ Open    ? Help";
         if (folderWidth)
-            status = "↑ ↓ Move    " + status + "    ⌘K Commands";
+            status = "↑ ↓ Move    " + status + "    " +
+                     QKeySequence("Ctrl+K").toString(QKeySequence::NativeText) + " Commands";
         else if (selected < matches.size()) {
             int start = x + p.fontMetrics().horizontalAdvance(status) + 22;
             label(p, {start, foot, right - start, pickerFooter}, parentFolder(books[matches[selected]].path),

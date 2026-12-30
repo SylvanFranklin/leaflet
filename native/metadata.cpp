@@ -229,7 +229,8 @@ TagIndex::TagIndex(QVector<Book> &books, QString directory) {
         if (values.size() == 3 && book.details.valid()) {
             saved.insert(key, values);
         } else {
-            book.details = {};
+            // The format is known by filename even for an offline file.
+            book.details = {Document::isDjVu(book.path) ? Book::DjVu : 0};
             jobs.append({i, book.path, key});
         }
     }

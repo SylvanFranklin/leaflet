@@ -116,6 +116,13 @@ static void taggedPdf(const QString &file, const QByteArray &info, const QByteAr
 }
 
 class Smoke {
+    static void prepareWindow(Window &w) {
+        w.setAttribute(Qt::WA_ShowWithoutActivating);
+        // Keep live mouse and trackpad events out of the native test window.
+        // QtTest sends its simulated events directly to each target control.
+        w.setWindowFlag(Qt::WindowTransparentForInput);
+    }
+
     // field.djvu is a tiny, self-contained two-page book. The second page has
     // a 90 degree rotation and is referenced by file ID from a nested bookmark.
     static void djvu(const QString &root) {
@@ -176,7 +183,7 @@ class Smoke {
         put(root + "/broken.djvu", "not a DjVu file");
         CHECK(!Document::open(root + "/broken.djvu")->error.isEmpty());
         Window w;
-        w.setAttribute(Qt::WA_ShowWithoutActivating);
+        prepareWindow(w);
         w.show();
         WAIT(!w.scanning && !w.tagging);
         CHECK(w.matches.size() == 3 && w.palette().window().color() == Qt::black);
@@ -210,6 +217,11 @@ class Smoke {
         w.action("Escape");
         CHECK(w.mode == Window::Library && w.palette().window().color() == Qt::black);
         w.input.setText("field");
+        w.runPaletteCommand(":set light");
+        CHECK(w.mode == Window::Library && !w.prefs.darkPages && w.input.text() == "field");
+        CHECK(w.palette().window().color() == Qt::black && w.matches.size() == 1);
+        w.runPaletteCommand(":dark");
+        CHECK(w.mode == Window::Library && w.prefs.darkPages && w.input.text() == "field");
         QTest::keyClick(&w.input, Qt::Key_Return);
         WAIT(w.mode == Window::Reading && !w.opening && w.framePage == 1);
         CHECK(w.path.endsWith(".pdf") && w.frameDark);
@@ -279,7 +291,7 @@ class Smoke {
             if (book.name == "Website") CHECK(!book.details.chapters && book.details.pages == 1);
         }
         Window w;
-        w.setAttribute(Qt::WA_ShowWithoutActivating);
+        prepareWindow(w);
         w.resize(1050, 820);
         w.show();
         WAIT(!w.scanning && !w.tagging && w.matches.size() == 10);
@@ -569,7 +581,7 @@ class Smoke {
         CHECK(doc.select(3, center, center, true).text.contains("maple"));
         {
             Window w;
-            w.setAttribute(Qt::WA_ShowWithoutActivating);
+            prepareWindow(w);
             w.show();
             WAIT(!w.scanning && w.matches.size() == 3);
             CHECK(w.prefs.darkPages);
@@ -663,7 +675,9 @@ class Smoke {
             CHECK(w.r.y == 60 && w.paper().left() == 0);
             w.resize(960, 760);
             WAIT(w.r.paper_w == 960 && w.frameSize.width() == qRound(960 * w.devicePixelRatioF()));
-            CHECK(w.r.y == w.r.step);
+            if (w.r.y != w.r.step)
+                qFatal("Resize changed the reading offset from %d to %d at %dx%d on page %d",
+                       int(w.r.step), int(w.r.y), int(w.r.width), int(w.r.height), int(w.r.page));
             panels(w);
             QTest::keyClicks(&w, "S");
             CHECK(!w.r.fit_width && w.r.paper_h <= w.r.height);

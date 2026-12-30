@@ -237,6 +237,7 @@ void Window::action(QString key) {
         if (prefs.darkPages == dark) return;
         prefs.darkPages = dark;
         if (!preview.isNull()) preview.invertPixels();
+        if (mode == Library) notice(dark ? "Inverted page colors" : "Original page colors", 1400);
         render();
     } else if (op == "lights") {
         prefs.lights = !prefs.lights;

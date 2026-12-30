@@ -64,7 +64,7 @@ const QVector<Entry> entries{
     {"Scroll right", "l"},
     {"Half page up", "C-u"},
     {"Half page down", "C-d"},
-    {"Toggle dark pages", "i", false},
+    {"Toggle dark pages", ":dark", false},
     {"Use original page colors (light)", ":set light", false},
     {"Use inverted page colors (dark)", ":set dark", false},
     {"Toggle fullscreen", "F", false},
@@ -195,7 +195,8 @@ void Window::runPaletteCommand(const QString &key) {
         }
         return;
     }
-    if (!path.isEmpty() && mode != Reading && key != "o") normal();
+    const bool pageColors = key == ":dark" || key == ":set dark" || key == ":set light";
+    if (!path.isEmpty() && mode != Reading && key != "o" && !pageColors) normal();
     resetHints();
     if (key == "gg" || key == "zz") {
         action(key.left(1));

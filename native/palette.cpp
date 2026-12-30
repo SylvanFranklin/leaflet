@@ -1,20 +1,21 @@
 #include "window.h"
 
 namespace {
+enum class Scope { Global, Tab, MultipleTabs, Document };
 struct Entry {
     QString label, key;
-    bool document = true;
+    Scope scope = Scope::Document;
 };
 const QVector<Entry> entries{
-    {"Download reference paper…", "download", false},
-    {"Open PDF or DjVu file…", "file", false},
-    {"Search library", "o", false},
-    {"New tab…", ":tabnew", false},
-    {"Close tab", ":tabclose"},
-    {"Next tab", ":tabnext"},
-    {"Previous tab", ":tabprevious"},
-    {"Browse papers", "papers", false},
-    {"Browse textbooks", "textbooks", false},
+    {"Download reference paper…", "download", Scope::Global},
+    {"Open PDF or DjVu file…", "file", Scope::Global},
+    {"Search library", "o", Scope::Global},
+    {"New Search tab", ":tabnew", Scope::Global},
+    {"Close tab", ":tabclose", Scope::Tab},
+    {"Next tab", ":tabnext", Scope::MultipleTabs},
+    {"Previous tab", ":tabprevious", Scope::MultipleTabs},
+    {"Browse papers", "papers", Scope::Global},
+    {"Browse textbooks", "textbooks", Scope::Global},
     {"Go to page…", "page"},
     {"Table of contents · chapters", "t"},
     {"Show bookmarks", "M"},
@@ -23,7 +24,7 @@ const QVector<Entry> entries{
     {"Search document", "/"},
     {"Next search result", "n"},
     {"Previous search result", "N"},
-    {"Define selection or word", "D", false},
+    {"Define selection or word", "D", Scope::Global},
     {"Copy selection", "y"},
     {"Follow link", "f"},
     {"Preview link", "p"},
@@ -49,16 +50,16 @@ const QVector<Entry> entries{
     {"Scroll right", "l"},
     {"Half page up", "C-u"},
     {"Half page down", "C-d"},
-    {"Toggle dark pages", ":dark", false},
-    {"Use original page colors (light)", ":set light", false},
-    {"Use inverted page colors (dark)", ":set dark", false},
-    {"Toggle fullscreen", "F", false},
-    {"Toggle window buttons", ":lights", false},
-    {"Open preferences", ":config", false},
-    {"Reload preferences", ":reload", false},
-    {"Rescan library", ":rescan", false},
-    {"Keyboard shortcuts and help", "?", false},
-    {"Quit Leaflet", "q", false},
+    {"Toggle dark pages", ":dark", Scope::Global},
+    {"Use original page colors (light)", ":set light", Scope::Global},
+    {"Use inverted page colors (dark)", ":set dark", Scope::Global},
+    {"Toggle fullscreen", "F", Scope::Global},
+    {"Toggle window buttons", ":lights", Scope::Global},
+    {"Open preferences", ":config", Scope::Global},
+    {"Reload preferences", ":reload", Scope::Global},
+    {"Rescan library", ":rescan", Scope::Global},
+    {"Keyboard shortcuts and help", "?", Scope::Global},
+    {"Quit Leaflet", "q", Scope::Global},
 };
 
 class CommandRow final : public QStyledItemDelegate {
@@ -125,9 +126,10 @@ CommandPanel::CommandPanel(QWidget *parent) : QWidget(parent) {
     });
 }
 
-void CommandPanel::present(bool available) {
+void CommandPanel::present(bool available, int tabs) {
     previousFocus = parentWidget()->focusWidget();
     hasDocument = available;
+    tabCount = tabs;
     {
         QSignalBlocker block(field);
         field.clear();
@@ -152,9 +154,13 @@ void CommandPanel::filter() {
         auto item = new QListWidgetItem(entry.label, &results);
         item->setData(Qt::UserRole, entry.key);
         item->setData(Qt::UserRole + 1, binding(entry.key));
-        if (entry.document && !hasDocument) {
+        if (entry.scope == Scope::Document && !hasDocument) {
             item->setFlags(Qt::NoItemFlags);
             item->setToolTip("Open a document first");
+        } else if ((entry.scope == Scope::Tab && !tabCount) ||
+                   (entry.scope == Scope::MultipleTabs && tabCount < 2)) {
+            item->setFlags(Qt::NoItemFlags);
+            item->setToolTip("Open another tab first");
         } else if (results.currentRow() < 0)
             results.setCurrentItem(item);
     }
@@ -235,7 +241,7 @@ void Window::commandPalette() {
     if (!commands.isHidden()) return commands.dismiss();
     dragging = false;
     commands.setGeometry(viewport());
-    commands.present(!tab->path.isEmpty());
+    commands.present(!tab->path.isEmpty(), tabs.size());
 }
 
 void Window::runPaletteCommand(const QString &key) {

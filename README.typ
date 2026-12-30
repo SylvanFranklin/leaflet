@@ -16,14 +16,12 @@ Type parts of the filename in any order. Use arrows or Ctrl-n/p and Return.
 Escape returns to the picker. There it clears the filter or resumes your document.
 
 == Tabs
-Open another document with `⌘T` and Return. Choosing an open file switches to its
-tab. Drop several files at once or pass them together to `leaflet`.
-Each tab keeps its page, zoom, scroll position, marks, jumps and search results.
-Use `⌘1` through `⌘9` to select by number and `⌘W` to close the current tab.
-On Linux use Ctrl in place of Command. Closing the final document returns to the picker.
-Use `gt` and `gT` or `Ctrl-Tab` and `Ctrl-Shift-Tab` to cycle. A count selects
-any tab directly, for example `12gt`. Set `window.show_single_tab = true`
-to keep the tab strip visible while reading a single document.
+`⌘T` opens a *Search* tab. Press Return to open a result in place or switch
+to its existing tab. Search tabs keep your query and selection. Documents keep
+their page, zoom, scroll position, marks, jumps and search results.
+Switch with `⌘1`–`⌘9`. Close with `⌘W` or middle-click. On Linux use Ctrl for Command.
+Scroll the strip or cycle with `gt`, `gT`, `Ctrl-Tab` or `Ctrl-Shift-Tab`.
+`12gt` selects tab 12. Set `window.show_single_tab = true` to show a lone document tab.
 
 == Commands and reference papers
 Press `⌘K` (`Ctrl-K` on Linux) in the library or reader. Type fragments of a command,
@@ -47,9 +45,9 @@ Find either collection with `@papers` or `@textbooks` in the library.
   [`j k h l` · `Ctrl-d/u`], [Scroll down, up, left, right or move half a screen.],
   [`← →` · Space · `Ctrl-f/b`], [Move by page. Press `3` then Right to advance three pages.],
   [`gg` · `G` · `42G`], [Go to the first, last or specified page.],
-  [`s` · `S` · `K J` · `+ -`], [Fit width with `s` or `w`, fit the page with `S`. Zoom in with `K` or `+` and out with `J` or `-`.],
+  [`s` · `S` · `K J` · `+ -`], [Fit width (`s` or `w`) or page (`S`). Zoom in (`K` or `+`) or out (`J` or `-`).],
   [`o` · `t` · `M` · `[ ]`], [Open the library, float chapters or marks over the page, or step between chapters. Type to filter. Return jumps and Escape dismisses the panel.],
-  [`Ctrl-g`], [Briefly show the filename, page and zoom. Reading has no permanent status bar.],
+  [`Ctrl-g`], [Briefly show the filename, page and zoom.],
   [`ma` · `'a` · `Ctrl-o/i`], [Set or recall mark a. Jump back or forward.],
   [`/` · `n N` · Escape], [Search document text, visit hits or return to the picker.],
   [`f` · `p`], [Type a link label to follow or preview. Press Return to jump from a preview or Escape to dismiss. Right-click an internal link to preview it.],
@@ -112,8 +110,8 @@ entering the library. A reload preserves a search you have typed. Use `--list` f
 
 Click the filters or combine tags with a filename or collection.
 Try `@papers #typst #paper #outline sky`. *Outline* counts jump targets,
-including nested sections. Ctrl-t opens the selected document with its chapters
-visible. Use `#djvu` for DjVu books or `#locked` for password-protected PDFs.
+including nested sections. Ctrl-Return opens the selected document with its chapters
+visible. On macOS, Ctrl-t also works. Use `#djvu` for DjVu books or `#locked` for password-protected PDFs.
 In the picker, Ctrl-i changes page colors and Ctrl-d opens the dictionary.
 *Typst* requires an explicit creator or producer field in PDF properties or XMP.
 *Paper* is an estimate based on scholarly identifiers, publication metadata,

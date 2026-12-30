@@ -8,6 +8,8 @@ A keyboard-driven PDF and DjVu reader for macOS and Linux. Search your library b
 
 Drop a document into Leaflet or press `o` to search your library. Type parts of the filename in any order and press Return to open a match.
 
+Press `⌘T` to open a **Search** tab. Return opens the selected document in that tab. Switch with `⌘1` through `⌘9` and close with `⌘W`. On Linux, use Ctrl in place of Command.
+
 | Keys | Action |
 | --- | --- |
 | `j` / `k` | Scroll down or up |

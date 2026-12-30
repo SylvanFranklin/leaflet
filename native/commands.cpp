@@ -117,7 +117,20 @@ void Window::filter(bool keepSelection) {
     }
     arrange();
 }
-void Window::list(Mode target) {
+Window::LibraryState Window::libraryState() const {
+    LibraryState state;
+    state.text = input.text();
+    state.cursor = input.cursorPosition();
+    if (input.hasSelectedText())
+        state.anchor = state.cursor == input.selectionStart() ? input.selectionEnd() : input.selectionStart();
+    if (librarySelectionMoved && selected < matches.size()) {
+        state.selectedPath = books[matches[selected]].path;
+        state.first = first;
+    }
+    return state;
+}
+
+void Window::list(Mode target, const LibraryState *restore) {
     // An index or outline may arrive while the user is typing.
     const bool keepQuery = target == mode && (mode == Library || mode == Contents);
     mode = target;
@@ -140,9 +153,11 @@ void Window::list(Mode target) {
         catalog += item.title.normalized(QString::NormalizationForm_C).toCaseFolded().toUtf8();
         catalog += '\0';
     }
-    if (!keepQuery) {
+    if (restore || !keepQuery) {
         QSignalBlocker block(input);
-        input.setText(target == Library ? prefs.query : QString());
+        const auto text = restore ? restore->text : (target == Library ? prefs.query : QString());
+        // Reset the shared editor's undo history between tabs, even for identical queries.
+        if (restore == &tab->library || text != input.text()) input.setText(text);
     }
     input.setEchoMode(QLineEdit::Normal);
     input.setPlaceholderText(target == Library    ? "Find a document…"
@@ -150,8 +165,23 @@ void Window::list(Mode target) {
                                                   : "Find a mark…");
     input.show();
     if (dictionary.isHidden() && commands.isHidden()) input.setFocus();
-    if (target == Library) setWindowTitle("Leaflet");
+    if (target == Library) setWindowTitle(tab->isSearch() ? "Search — Leaflet" : "Leaflet");
     filter();
+    if (!restore) return;
+    if (restore->anchor >= 0)
+        input.setSelection(restore->anchor, restore->cursor - restore->anchor);
+    else if (restore->cursor >= 0)
+        input.setCursorPosition(restore->cursor);
+    if (restore->selectedPath.isEmpty()) return;
+    // A refresh may have reordered or replaced the catalog while this tab was hidden.
+    for (int i = 0; i < matches.size(); ++i) {
+        if (books[matches[i]].path != restore->selectedPath) continue;
+        selected = i;
+        first = restore->first;
+        librarySelectionMoved = true;
+        arrange();
+        break;
+    }
 }
 void Window::choose(bool showOutline) {
     if (selected < 0 || selected >= matches.size()) return;
@@ -180,6 +210,7 @@ void Window::normal() {
 }
 
 void Window::prompt(Mode target) {
+    if (mode == Library) tab->library = libraryState();
     origin = mode;
     mode = target;
     input.clear();
@@ -199,7 +230,7 @@ void Window::accept() {
     auto text = input.text();
     auto target = mode;
     if (origin == Library)
-        list(Library);
+        list(Library, &tab->library);
     else
         normal();
     if (target == Search) search(text);
@@ -215,7 +246,10 @@ void Window::escape() {
         input.clear();
         return;
     }
-    if (prompting() && origin <= Marks)
+    if (mode == Library && tab->isSearch()) return closeCurrentTab();
+    if (prompting() && origin == Library)
+        list(Library, &tab->library);
+    else if (prompting() && origin <= Marks)
         list(origin);
     else
         normal();

@@ -64,7 +64,12 @@ bool Window::eventFilter(QObject *obj, QEvent *event) {
                 load();
                 return true;
             }
-            if (ctrl && code == Qt::Key_T && mode == Library) {
+            bool outline = ctrl && (code == Qt::Key_Return || code == Qt::Key_Enter);
+#ifdef Q_OS_MACOS
+            // Physical Control-T still opens chapters. Command-T always opens a tab.
+            outline |= k->modifiers() == Qt::MetaModifier && code == Qt::Key_T;
+#endif
+            if (outline && mode == Library) {
                 choose(true);
                 return true;
             }
@@ -86,11 +91,11 @@ bool Window::eventFilter(QObject *obj, QEvent *event) {
 }
 void Window::keyPressEvent(QKeyEvent *e) {
     // AppKit can deliver key presses before Qt has an active shortcut
-    // window. Accept document numbers here, including from child editors.
-    if ((e->modifiers() & ~Qt::KeypadModifier) == Qt::ControlModifier && e->key() >= Qt::Key_1 &&
-        e->key() <= Qt::Key_9) {
-        switchTab(e->key() - Qt::Key_1);
-        return;
+    // window. Accept tab shortcuts here, including from child editors.
+    if ((e->modifiers() & ~Qt::KeypadModifier) == Qt::ControlModifier) {
+        if (e->key() == Qt::Key_T) return newTab();
+        if (e->key() == Qt::Key_W) return closeCurrentTab();
+        if (e->key() >= Qt::Key_1 && e->key() <= Qt::Key_9) return switchTab(e->key() - Qt::Key_1);
     }
     if (!commands.isHidden()) return;
     if (!dictionary.isHidden()) {

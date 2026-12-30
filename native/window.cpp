@@ -97,7 +97,7 @@ Window::Window()
     }
     onlyPapers.setToolTip("Filter by likely research papers");
     onlyTypst.setToolTip("Filter by PDFs compiled with Typst");
-    onlyOutline.setToolTip("Filter by documents with chapters · Ctrl+T opens the selected outline");
+    onlyOutline.setToolTip("Filter by documents with chapters · Ctrl+Return opens the selected outline");
     dictionary.installEventFilter(this);
     dictionary.word.installEventFilter(this);
     dictionary.result.installEventFilter(this);
@@ -230,24 +230,10 @@ void Window::load(bool automatic) {
                 matches.clear();
                 catalog.clear();
             }
-            QString chosen;
-            if (mode == Library && librarySelectionMoved && selected < matches.size())
-                chosen = books[matches[selected]].path;
+            const auto state = mode == Library ? libraryState() : LibraryState();
             books = std::move(result);
             tagging = tags.pending();
-            if (mode == Library) {
-                list(Library);
-                if (!chosen.isEmpty()) {
-                    for (int i = 0; i < matches.size(); ++i) {
-                        if (books[matches[i]].path == chosen) {
-                            selected = i;
-                            librarySelectionMoved = true;
-                            break;
-                        }
-                    }
-                    arrange();
-                }
-            }
+            if (mode == Library) list(Library, &state);
             tagBooks(id, std::move(tags));
         };
         QMetaObject::invokeMethod(this, std::move(finish));
@@ -291,18 +277,24 @@ void Window::openFile() {
 }
 
 void Window::openNext() {
-    while (!opening && mode != Password && !openQueue.isEmpty()) {
-        auto next = openQueue.dequeue();
-        open(next.file, {}, next.outline);
-    }
+    while (!opening && mode != Password && !openQueue.isEmpty())
+        startOpen(openQueue.dequeue());
 }
 
 void Window::open(QString file, QString secret, bool showOutline) {
     commands.dismiss();
+    OpenRequest request{file, showOutline, tab->isSearch() ? tab : nullptr};
     if (opening || mode == Password) {
-        openQueue.enqueue({file, showOutline});
+        openQueue.enqueue(request);
         return;
     }
+    startOpen(request, secret);
+}
+
+void Window::startOpen(OpenRequest request, QString secret) {
+    // Only the first file in a batch can take the original Search tab.
+    const auto destination = tabs.contains(request.destination) ? request.destination : nullptr;
+    auto file = request.file;
     if (file.startsWith("~/")) file.replace(0, 1, QDir::homePath());
     const QFileInfo info(file);
     if (!info.isFile() || info.canonicalFilePath().isEmpty()) {
@@ -313,7 +305,8 @@ void Window::open(QString file, QString secret, bool showOutline) {
     for (int i = 0; i < tabs.size(); ++i) {
         if (tabs[i]->path != file) continue;
         activate(tabs[i]);
-        if (showOutline) list(Contents);
+        if (request.outline) list(Contents);
+        if (destination) closeTab(tabs.indexOf(destination));
         return;
     }
 
@@ -321,24 +314,31 @@ void Window::open(QString file, QString secret, bool showOutline) {
     resetHints();
     opening = true;
     pendingPath = file;
-    pendingOutline = showOutline;
+    pendingOutline = request.outline;
     auto next = std::make_shared<Tab>(++nextID, file, secret);
     update();
-    renderer.start([this, next] {
+    renderer.start([this, next, destination] {
         auto book = Document::open(next->path, next->password);
         const auto error = book->error;
         const auto locked = book->locked;
         const int count = book->count;
         if (error.isEmpty()) engines.insert(next->id, book.release());
-        QMetaObject::invokeMethod(this, [this, next, error, locked, count] {
+        QMetaObject::invokeMethod(this, [this, next, destination, error, locked, count] {
             opening = false;
+            if (destination && !tabs.contains(destination)) {
+                // The user closed this Search tab while the file was opening.
+                if (error.isEmpty()) renderer.start([this, id = next->id] { engines.remove(id); });
+                openNext();
+                return;
+            }
             if (locked) {
+                if (destination && tab != destination) activate(destination);
                 prompt(Password);
                 if (!next->password.isEmpty()) notice("Incorrect password");
                 return;
             }
             if (error.isEmpty())
-                finishOpen(next, count);
+                finishOpen(next, count, destination);
             else
                 notice(error);
             openNext();
@@ -346,7 +346,7 @@ void Window::open(QString file, QString secret, bool showOutline) {
     });
 }
 
-void Window::finishOpen(const TabPtr &next, int count) {
+void Window::finishOpen(const TabPtr &next, int count, const TabPtr &destination) {
     auto &r = next->r;
     r.pages = count;
     r.zoom = prefs.zoom;
@@ -360,13 +360,11 @@ void Window::finishOpen(const TabPtr &next, int count) {
     history.endGroup();
     history.endGroup();
 
-    tabs.append(next);
-    {
-        QSignalBlocker block(tabBar);
-        tabBar.append(next->path);
+    placeTab(next, tabs.indexOf(destination));
+    if (!destination || tab == destination) {
+        activate(next);
+        if (pendingOutline) list(Contents);
     }
-    activate(next);
-    if (pendingOutline) list(Contents);
     renderer.start([this, next] {
         auto *doc = engine(next);
         auto items = doc ? doc->chapters() : QVector<Chapter>();
@@ -553,12 +551,12 @@ void Window::help() {
              QKeySequence("Ctrl+Shift+D").toString(QKeySequence::NativeText),
          "Command palette, download reference");
     auto key = [](const char *binding) { return QKeySequence(binding).toString(QKeySequence::NativeText); };
-    line(key("Ctrl+T") + "   " + key("Ctrl+W"), "Choose another document, close tab");
+    line(key("Ctrl+T") + "   " + key("Ctrl+W"), "New Search tab, close tab");
     line(key("Ctrl+1") + " … " + key("Ctrl+9") + "   gt   gT", "Switch to a tab, next tab, previous tab");
     line("Esc", "Dismiss a panel or return to the picker");
     line("o   t   M", "Library, chapters, marks");
     line("#paper #typst #outline #locked #djvu", "Combine tags to filter the library");
-    line("Ctrl-t   Ctrl-i   Ctrl-d", "Picker · chapters, page colors, dictionary");
+    line("Ctrl-Return   Ctrl-i   Ctrl-d", "Picker · chapters, page colors, dictionary");
     line("Ctrl-g", "Show file, page and zoom briefly");
     line("↑ ↓   Ctrl-n/p   ↵", "Choose a result and open it");
     line("j k   h l", "Scroll vertically or horizontally");

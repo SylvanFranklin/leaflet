@@ -272,9 +272,33 @@ class Smoke {
         CHECK(saved.page == 3 && saved.y > 0 && saved.zoom == 110);
         QTest::keyClick(&w, Qt::Key_T, Qt::ControlModifier);
         CHECK(w.mode == Window::Library && w.tabBar.isVisible());
+        CHECK(w.tabs.size() == 2 && w.tabBar.currentIndex() == 1 && w.tabBar.tabText(1) == "Search");
+        CHECK(w.focusWidget() == &w.input && w.input.text().isEmpty() && w.tabBar.width() == w.width());
+        CHECK(!w.tabBar.tabsClosable() && !w.tabBar.tabButton(0, QTabBar::RightSide));
+        CHECK(!w.tabBar.tabButton(1, QTabBar::RightSide) && w.tabBar.tabToolTip(1).isEmpty());
+        for (auto *button : w.findChildren<QToolButton *>())
+            CHECK(!button->isVisible());
         QTest::keyClicks(&w.input, "wild");
+        w.input.setSelection(1, 2);
+        QTest::keyClick(&w.input, Qt::Key_T, Qt::ControlModifier);
+        CHECK(w.tabs.size() == 3 && w.tabBar.currentIndex() == 2 && w.input.text().isEmpty());
+        QTest::keyClick(&w.input, Qt::Key_Down);
+        const auto selectedBook = w.books[w.matches[w.selected]].path;
+        CHECK(w.selected == 1);
+        QTest::keyClick(&w.input, Qt::Key_1, Qt::ControlModifier);
+        CHECK(w.tab->path == a && w.tab->r.page == 3 && w.tab->r.zoom == 110);
+        QTest::keyClick(&w, Qt::Key_2, Qt::ControlModifier);
+        CHECK(w.input.text() == "wild" && w.input.selectedText() == "il" && w.matches.size() == 1);
+        w.grab().save("search-tab.png");
         QTest::keyClick(&w.input, Qt::Key_Return);
-        WAIT(w.tabs.size() == 2 && w.framePage == 1 && w.tab->chaptersReady);
+        WAIT(w.framePage == 1 && w.tab->chaptersReady);
+        CHECK(w.tabs.size() == 3 && w.tabBar.currentIndex() == 1 && w.tabBar.tabText(1) == "Wildflowers");
+        CHECK(w.tabBar.tabToolTip(1) == b && w.tabBar.tabText(2) == "Search");
+        QTest::keyClick(&w, Qt::Key_3, Qt::ControlModifier);
+        CHECK(w.input.text().isEmpty() && w.selected == 1 &&
+              w.books[w.matches[w.selected]].path == selectedBook);
+        QTest::keyClick(&w.input, Qt::Key_W, Qt::ControlModifier);
+        CHECK(w.tabs.size() == 2 && w.tabBar.currentIndex() == 1);
         CHECK(w.tab->path == b && w.tab->r.zoom == 100 && !w.tab->r.fit_width);
         CHECK(w.tab->marks.isEmpty() && w.tab->back.isEmpty() && w.tab->chapters.size() == 2);
         QTest::keyClicks(&w, "Gmb");
@@ -344,21 +368,57 @@ class Smoke {
         CHECK(w.tab->path == c);
         QTest::keyClick(&w, Qt::Key_Tab, physicalControl | Qt::ShiftModifier);
         CHECK(w.tab->path == b);
-        QTest::mouseClick(&w.addButton, Qt::LeftButton);
-        CHECK(w.mode == Window::Library && w.tabBar.isVisible());
+        w.commandPalette();
+        QTest::keyClicks(&panel.field, "new tab");
+        QTest::keyClick(&panel.field, Qt::Key_Return);
+        CHECK(w.mode == Window::Library && w.tabBar.isVisible() && w.tabs.size() == 4);
+        CHECK(w.tabBar.tabText(3) == "Search" && w.focusWidget() == &w.input);
         w.grab().save("tab-library.png");
+        w.commandPalette();
+        panel.field.setText("next chapter");
+        CHECK(!panel.results.currentItem());
+        panel.field.setText("previous tab");
+        CHECK(panel.results.currentItem() &&
+              panel.results.currentItem()->data(Qt::UserRole) == ":tabprevious");
+        panel.field.setText("close tab");
+        QTest::keyClick(&panel.field, Qt::Key_Return);
+        CHECK(w.tabs.size() == 3 && w.tab->path == b);
+        QTest::keyClick(&w, Qt::Key_T, Qt::ControlModifier);
+        QTest::keyClicks(&w.input, "wild");
         QTest::keyClick(&w.input, Qt::Key_1, Qt::ControlModifier);
         CHECK(w.tab->path == a && w.mode == Window::Reading);
-        QTest::mouseClick(&w.tabBar, Qt::LeftButton, {}, w.tabBar.tabRect(1).center());
-        CHECK(w.tab->path == b);
+        QTest::mouseClick(&w.tabBar, Qt::LeftButton, {}, w.tabBar.tabRect(3).center());
+        CHECK(w.input.text() == "wild" && w.focusWidget() == &w.input);
+        QTest::keyClick(&w.input, Qt::Key_Return);
+        CHECK(w.tab->path == b && w.tabs.size() == 3);
         w.open(a);
         CHECK(w.tab->path == a && w.tabs.size() == 3 && !w.opening);
-        QTest::mouseClick(w.tabBar.tabButton(1, QTabBar::RightSide), Qt::LeftButton);
+        QTest::mouseClick(&w.tabBar, Qt::MiddleButton, {}, w.tabBar.tabRect(1).center());
         CHECK(w.tabs.size() == 2 && w.tab->path == a && w.tabs.last()->path == c);
         QTest::keyClick(&w, Qt::Key_W, Qt::ControlModifier);
         CHECK(w.tabs.size() == 1 && w.tab->path == c && w.tabBar.isHidden());
         QTest::keyClick(&w, Qt::Key_W, Qt::ControlModifier);
         CHECK(w.tabs.isEmpty() && w.mode == Window::Library && w.isVisible() && w.tab->path.isEmpty());
+        QTest::keyClick(&w.input, Qt::Key_T, Qt::ControlModifier);
+        CHECK(w.tabs.size() == 1 && w.tabBar.isVisible() && w.tabBar.tabText(0) == "Search");
+        w.open(dir + "/missing.pdf");
+        CHECK(!w.opening && w.tab->isSearch() && !w.message.isEmpty());
+        QTest::keyClick(&w.input, Qt::Key_Escape);
+        CHECK(w.tabs.isEmpty() && w.tabBar.isHidden() && w.mode == Window::Library);
+
+        // A delayed result belongs to the Search tab that requested it, even
+        // after switching away or closing that tab before the callback runs.
+        w.newTab();
+        w.open(a);
+        w.newTab();
+        w.input.setText("birch");
+        WAIT(!w.opening && w.tabs.first()->path == a);
+        CHECK(w.tabBar.currentIndex() == 1 && w.tab->isSearch() && w.input.text() == "birch");
+        w.open(c);
+        w.closeCurrentTab();
+        WAIT(!w.opening && w.framePage > 0 && w.framePage == w.tab->r.page);
+        CHECK(w.tabs.size() == 1 && w.tab->path == a && w.tabBar.isHidden());
+        w.closeCurrentTab();
 
         // Drop more than nine documents in one event. No file should be lost
         // while the first opens, even with a duplicate and a missing file.
@@ -372,18 +432,32 @@ class Smoke {
         }
         data.setUrls(files);
         QDropEvent drop(QPointF(100, 100), Qt::CopyAction, &data, Qt::LeftButton, {});
+        w.newTab();
         w.dropEvent(&drop);
         WAIT(!w.opening && w.openQueue.isEmpty() && w.framePage == 1);
         CHECK(w.tabs.size() == 11 && w.tabBar.currentIndex() == 10 && w.tab->path.endsWith("11.pdf"));
         w.setFixedSize(510, 420);
+        CHECK(!w.tabBar.usesScrollButtons() && w.tabBar.width() > w.tabStrip.width());
+        auto fullyVisible = [&] {
+            return w.tabStrip.rect().contains(
+                w.tabBar.tabRect(w.tabBar.currentIndex()).translated(w.tabBar.pos()));
+        };
         for (int i = 1; i <= 9; ++i) {
             QTest::keyClick(&w, Qt::Key(Qt::Key_0 + i), Qt::ControlModifier);
-            CHECK(w.tab == w.tabs[i - 1] && w.tabBar.currentIndex() == i - 1);
+            CHECK(w.tab == w.tabs[i - 1] && w.tabBar.currentIndex() == i - 1 && fullyVisible());
         }
         QTest::keyClicks(&w, "11gt");
         WAIT(w.framePage == 1 && w.tabBar.currentIndex() == 10 && w.tab->r.width == 510);
-        CHECK(w.tabBar.rect().intersects(w.tabBar.tabRect(10)));
+        CHECK(fullyVisible());
         w.grab().save("tabs-overflow.png");
+        const auto offset = w.tabBar.x();
+        QWheelEvent scroll({}, {}, QPoint(38, 0), {}, Qt::NoButton, {}, Qt::ScrollUpdate, false);
+        QApplication::sendEvent(&w.tabBar, &scroll);
+        CHECK(w.tabBar.x() == offset + 38 && w.tabBar.currentIndex() == 10);
+        w.newTab();
+        CHECK(fullyVisible() && w.tabBar.tabText(11) == "Search");
+        w.closeCurrentTab();
+        CHECK(fullyVisible() && w.tabBar.currentIndex() == 10);
         for (int i = 0; i < 40; ++i)
             w.switchTab(i % w.tabs.size());
         w.switchTab(0);
@@ -398,10 +472,22 @@ class Smoke {
         const auto other = dir + "/Other field guide.pdf";
         lockedPdf(b, locked);
         makePdf(other, "A field guide to birds");
+        w.newTab();
+        w.input.setText("private");
+        w.open(locked);
+        WAIT(w.mode == Window::Password);
+        QTest::keyClicks(&w.input, "aborted");
+        QTest::keyClick(&w.input, Qt::Key_Escape);
+        CHECK(w.mode == Window::Library && w.input.text() == "private" && w.tab->isSearch());
+        QTest::keyClick(&w.input, Qt::Key_Escape);
+        CHECK(w.tab->isSearch() && w.input.text().isEmpty());
+        QTest::keyClick(&w.input, Qt::Key_Escape);
+        CHECK(w.tabs.size() == 11 && w.tab->path == a);
+        w.newTab();
         w.open(locked);
         w.open(other);
         WAIT(w.mode == Window::Password);
-        CHECK(w.openQueue.size() == 1 && w.tabs.size() == 11);
+        CHECK(w.openQueue.size() == 1 && w.tabs.size() == 12 && w.tab->isSearch());
         QTest::keyClicks(&w.input, "wrong");
         QTest::keyClick(&w.input, Qt::Key_Return);
         WAIT(w.mode == Window::Password && !w.opening);
@@ -579,7 +665,7 @@ class Smoke {
         w.input.setText("#OutLine #typst notes");
         CHECK(w.matches.size() == 1 && w.onlyOutline.isChecked());
         w.grab().save("outline-picker.png");
-        QTest::keyClick(&w.input, Qt::Key_T, physicalControl);
+        QTest::keyClick(&w.input, Qt::Key_Return, physicalControl);
         WAIT(w.mode == Window::Contents && w.tab->chapters.size() == 2 && w.framePage == 1);
         CHECK(w.tab->path == nested && !w.onlyOutline.isVisible() && w.tab->chapters.last().depth == 1);
         QTest::keyClicks(&w.input, "ref");
@@ -588,7 +674,11 @@ class Smoke {
         QTest::keyClick(&w, Qt::Key_Escape);
         w.input.setText("#locked");
         CHECK(w.matches.size() == 1 && w.books[w.matches[0]].details.tags == Book::Locked);
+#ifdef Q_OS_MACOS
         QTest::keyClick(&w.input, Qt::Key_T, physicalControl);
+#else
+        QTest::keyClick(&w.input, Qt::Key_Return, physicalControl);
+#endif
         WAIT(w.mode == Window::Password && w.input.echoMode() == QLineEdit::Password);
         QTest::keyClicks(&w.input, "trees");
         QTest::keyClick(&w.input, Qt::Key_Return);

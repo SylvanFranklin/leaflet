@@ -6,69 +6,54 @@ QFont tabFont() {
     face.setPixelSize(12);
     return face;
 }
-
-QString shortcutName(const QString &key) {
-    return QKeySequence(key).toString(QKeySequence::NativeText);
-}
-
-void styleButton(QToolButton *button, const QString &label, int size) {
-    button->setText(label);
-    button->setFixedSize(size, size);
-    button->setFocusPolicy(Qt::NoFocus);
-    button->setCursor(Qt::PointingHandCursor);
-    button->setStyleSheet("QToolButton {color:#a9a9a9; background:transparent; border:none;"
-                          "border-radius:4px; font-size:16px;}"
-                          "QToolButton:hover {color:white; background:#393939;}"
-                          "QToolButton:pressed {background:#861236;}");
-}
 } // namespace
 
 DocumentBar::DocumentBar(QWidget *parent) : QTabBar(parent) {
-    setAccessibleName("Open documents");
+    setAccessibleName("Tabs");
     setFocusPolicy(Qt::NoFocus);
     setDocumentMode(true);
     setDrawBase(false);
     setExpanding(false);
     setElideMode(Qt::ElideMiddle);
-    setUsesScrollButtons(true);
+    setUsesScrollButtons(false);
     setCursor(Qt::PointingHandCursor);
-    setStyleSheet("QTabBar QToolButton {background:black; color:white; border:none;}");
     setFont(tabFont());
 }
 
-void DocumentBar::append(const QString &path) {
-    const auto title = QFileInfo(path).completeBaseName();
-    const int i = addTab(title);
-    setTabToolTip(i, path);
-    auto button = new QToolButton;
-    styleButton(button, "×", 18);
-    button->setToolTip("Close tab");
-    button->setAccessibleName("Close " + title);
-    setTabButton(i, RightSide, button);
-    connect(button, &QToolButton::clicked, this, [this, button] {
-        for (int j = 0; j < count(); ++j)
-            if (tabButton(j, RightSide) == button) {
-                emit tabCloseRequested(j);
-                return;
-            }
-    });
-}
-
 QSize DocumentBar::tabSizeHint(int index) const {
-    return {qBound(140, QFontMetrics(tabFont()).horizontalAdvance(tabText(index)) + 72, 280), barHeight};
+    return {qBound(minTabWidth, QFontMetrics(tabFont()).horizontalAdvance(tabText(index)) + 46, 264),
+            barHeight};
 }
 
 QSize DocumentBar::minimumTabSizeHint(int) const {
-    return {124, barHeight};
+    return {minTabWidth, barHeight};
 }
 
-void DocumentBar::paintEvent(QPaintEvent *) {
+void DocumentBar::revealCurrent() {
+    // The parent clips overflow. Slide just far enough to show the selected tab.
+    const int space = parentWidget()->width();
+    resize(qMax(space, count() * minTabWidth), barHeight);
+    const auto active = tabRect(currentIndex());
+    const int offset = qBound(0, -x(), width() - space);
+    move(-qBound(active.right() + 1 - space, offset, active.left()), 0);
+}
+
+void DocumentBar::wheelEvent(QWheelEvent *event) {
+    const auto pixels = event->pixelDelta();
+    const auto delta = pixels.isNull() ? event->angleDelta() * minTabWidth / 120 : pixels;
+    const int step = qAbs(delta.x()) > qAbs(delta.y()) ? delta.x() : delta.y();
+    move(qBound(parentWidget()->width() - width(), x() + step, 0), 0);
+    event->accept();
+}
+
+void DocumentBar::paintEvent(QPaintEvent *event) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(), Qt::black);
+    const auto exposed = event->rect();
+    p.fillRect(exposed, Qt::black);
     for (int i = 0; i < count(); ++i) {
         auto box = tabRect(i);
-        if (!box.intersects(rect())) continue;
+        if (!box.intersects(exposed)) continue;
         const bool active = i == currentIndex();
         p.save();
         p.setClipRect(box);
@@ -92,7 +77,7 @@ void DocumentBar::paintEvent(QPaintEvent *) {
         p.drawText(badge, Qt::AlignCenter, number);
         p.setFont(tabFont());
         p.setPen(active ? Qt::white : QColor("#c7c7c7"));
-        auto title = box.adjusted(width + 15, 0, -30, 0);
+        auto title = box.adjusted(width + 15, 0, -10, 0);
         p.drawText(title, Qt::AlignVCenter | Qt::AlignLeft,
                    p.fontMetrics().elidedText(tabText(i), Qt::ElideMiddle, title.width()));
         p.restore();
@@ -109,10 +94,6 @@ void DocumentBar::mouseReleaseEvent(QMouseEvent *event) {
 }
 
 void Window::setupTabs() {
-    styleButton(&addButton, "+", 26);
-    addButton.setAccessibleName("New tab");
-    addButton.setToolTip("New tab · " + shortcutName("Ctrl+T"));
-    connect(&addButton, &QToolButton::clicked, this, &Window::newTab);
     connect(&tabBar, &QTabBar::currentChanged, this, &Window::switchTab);
     connect(&tabBar, &QTabBar::tabBarClicked, this, [this](int i) {
         // Clicking the selected tab also dismisses the library or an overlay.
@@ -120,18 +101,8 @@ void Window::setupTabs() {
             switchTab(i);
     });
     connect(&tabBar, &QTabBar::tabCloseRequested, this, &Window::closeTab);
-    connect(new QShortcut(QKeySequence::Close, this), &QShortcut::activated, this, [this] {
-        if (tabs.isEmpty())
-            close();
-        else
-            closeTab(tabBar.currentIndex());
-    });
-    connect(new QShortcut(QKeySequence("Ctrl+T"), this), &QShortcut::activated, this, [this] {
-#ifndef Q_OS_MACOS
-        if (mode == Library) return choose(true);
-#endif
-        newTab();
-    });
+    connect(new QShortcut(QKeySequence::Close, this), &QShortcut::activated, this, &Window::closeCurrentTab);
+    connect(new QShortcut(QKeySequence("Ctrl+T"), this), &QShortcut::activated, this, &Window::newTab);
 #ifdef Q_OS_MACOS
     const auto control = Qt::META;
 #else
@@ -152,25 +123,37 @@ QRect Window::viewport() const {
 }
 
 void Window::arrangeTabs() {
-    tabBar.setVisible(showBar());
-    addButton.setVisible(showBar());
-    if (!showBar()) return;
+    const bool visible = showBar();
+    tabStrip.setVisible(visible);
+    tabBar.setVisible(visible);
+    if (!visible) return;
     int left = 0;
 #ifdef Q_OS_MACOS
     if (prefs.lights && !isFullScreen()) left = 80;
 #endif
-    tabBar.setGeometry(left, 0, width() - left - 38, DocumentBar::barHeight);
-    addButton.move(width() - 32, 4);
+    tabStrip.setGeometry(left, 0, width() - left, DocumentBar::barHeight);
+    tabBar.revealCurrent();
+}
+
+void Window::placeTab(const TabPtr &next, int index) {
+    QSignalBlocker block(tabBar);
+    const auto title = next->isSearch() ? QStringLiteral("Search") : QFileInfo(next->path).completeBaseName();
+    if (index < 0) {
+        tabs.append(next);
+        index = tabBar.addTab(title);
+    } else {
+        tabs[index] = next;
+        tabBar.setTabText(index, title);
+    }
+    tabBar.setTabToolTip(index, next->path);
 }
 
 void Window::newTab() {
-    commands.dismiss();
-    closeDictionary();
-    resetHints();
-    tab->r.prefix = tab->r.count = 0;
-    dragging = false;
-    message.clear();
-    list(Library);
+    auto next = std::make_shared<Tab>(++nextID);
+    next->library.text = prefs.query;
+    next->opener = tab;
+    placeTab(next);
+    activate(next);
     input.selectAll();
     openNext();
 }
@@ -184,6 +167,7 @@ void Window::activate(const TabPtr &next) {
     message.clear();
     unsetCursor();
     ++selectID;
+    if (mode == Library && tab->isSearch()) tab->library = libraryState();
     if (tab != next) {
         ++renderID;
         frame = {};
@@ -196,7 +180,11 @@ void Window::activate(const TabPtr &next) {
         QSignalBlocker block(tabBar);
         tabBar.setCurrentIndex(tabs.indexOf(tab));
     }
-    normal();
+    if (tab->path.isEmpty()) {
+        if (!tab->id) tab->library.text = prefs.query;
+        list(Library, &tab->library);
+    } else
+        normal();
     if (tab->pendingHit) focusHit(0);
 }
 
@@ -210,6 +198,13 @@ void Window::cycleTabs(int step) {
     if (!tabs.isEmpty()) switchTab((tabs.indexOf(tab) + step + tabs.size()) % tabs.size());
 }
 
+void Window::closeCurrentTab() {
+    if (tabs.isEmpty())
+        close();
+    else
+        closeTab(tabBar.currentIndex());
+}
+
 void Window::closeTab(int number) {
     if (number < 0 || number >= tabs.size()) return;
     const auto removed = tabs.takeAt(number);
@@ -219,13 +214,19 @@ void Window::closeTab(int number) {
         QSignalBlocker block(tabBar);
         tabBar.removeTab(number);
     }
-    const auto prefix = QString::number(removed->id) + '/';
-    for (const auto &key : images.keys())
-        if (key.startsWith(prefix)) images.remove(key);
-    renderer.start([this, id = removed->id] { engines.remove(id); });
+    if (!removed->isSearch()) {
+        const auto prefix = QString::number(removed->id) + '/';
+        for (const auto &key : images.keys())
+            if (key.startsWith(prefix)) images.remove(key);
+        renderer.start([this, id = removed->id] { engines.remove(id); });
+    }
 
     if (tab == removed) {
-        activate(tabs.isEmpty() ? std::make_shared<Tab>() : tabs[qMin(number, int(tabs.size()) - 1)]);
+        const auto previous = removed->opener.lock();
+        if (previous && tabs.contains(previous))
+            activate(previous);
+        else
+            activate(tabs.isEmpty() ? std::make_shared<Tab>() : tabs[qMin(number, int(tabs.size()) - 1)]);
     } else {
         arrange();
         render();

@@ -45,9 +45,9 @@ const QVector<Entry> entries{
     {"Scroll right", "l"},
     {"Half page up", "C-u"},
     {"Half page down", "C-d"},
-    {"Toggle dark mode", "i", false},
-    {"Use light theme", ":set light", false},
-    {"Use dark theme", ":set dark", false},
+    {"Toggle dark pages", "i", false},
+    {"Use original page colors (light)", ":set light", false},
+    {"Use inverted page colors (dark)", ":set dark", false},
     {"Toggle fullscreen", "F", false},
     {"Toggle window buttons", ":lights", false},
     {"Open preferences", ":config", false},
@@ -133,6 +133,8 @@ void Window::commandPalette() {
     connect(new QShortcut(QKeySequence("Ctrl+K"), dialog), &QShortcut::activated, dialog, &QDialog::reject);
     dialog->resize(qMin(width() - 36, 560), qMin(height() - 36, 468));
     dialog->move(mapToGlobal(rect().center()) - dialog->rect().center());
+    // AppKit restores the standard window buttons when a sheet closes.
+    connect(dialog, &QDialog::finished, this, &Window::lights);
     dialog->open();
     field->setFocus();
 }

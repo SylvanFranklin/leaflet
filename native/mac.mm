@@ -4,14 +4,14 @@
 
 void trafficLights(QWidget *widget, bool visible) {
     NSWindow *window = [(__bridge NSView *)(void *)widget->winId() window];
-    const bool dark = widget->palette().window().color() == Qt::black;
-    window.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+    NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    window.appearance = NSApp.appearance;
     window.titleVisibility = NSWindowTitleHidden;
     window.titlebarAppearsTransparent = YES;
     if (@available(macOS 11.0, *)) window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
     if (!(window.styleMask & NSWindowStyleMaskFullSizeContentView))
         window.styleMask |= NSWindowStyleMaskFullSizeContentView;
-    window.backgroundColor = dark ? NSColor.blackColor : NSColor.windowBackgroundColor;
+    window.backgroundColor = NSColor.blackColor;
     for (auto button : {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton})
         [window standardWindowButton:button].hidden = !visible;
 }

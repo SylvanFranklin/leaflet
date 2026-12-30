@@ -62,7 +62,7 @@ void Window::render() {
     leaf_layout(&r, size.width(), size.height());
     auto ratio = devicePixelRatioF();
     auto a = leaf_raster(&r, ratio);
-    bool dark = prefs.dark;
+    bool dark = prefs.darkPages;
     auto key = cacheKey(page, a, dark);
     update();
     if (requested == key) return;

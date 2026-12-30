@@ -3,6 +3,9 @@
 
 bool checkLights(QWidget *widget, bool visible) {
     NSWindow *window = [(__bridge NSView *)(void *)widget->winId() window];
+    if (![window.appearance.name isEqualToString:NSAppearanceNameDarkAqua] ||
+        ![window.backgroundColor isEqual:NSColor.blackColor])
+        return false;
     if (!(window.styleMask & NSWindowStyleMaskTitled) || !(window.styleMask & NSWindowStyleMaskResizable))
         return false;
     if (window.titleVisibility != NSWindowTitleHidden || !window.titlebarAppearsTransparent ||

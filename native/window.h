@@ -22,7 +22,8 @@ class DictionaryPanel : public QWidget {
 };
 
 class Window : public QWidget {
-    static constexpr int pickerInset = 16;
+    static constexpr int pickerInset = 12, pickerSearch = 50, pickerSearchHeight = 40;
+    static constexpr int pickerTop = pickerSearch + pickerSearchHeight + 28, pickerRow = 34, pickerFooter = 36;
     static constexpr int navigatorHeader = 52, navigatorRow = 36, navigatorInset = 7;
     enum Mode { Library, Contents, Marks, Reading, Search, Password };
     Mode mode = Library, origin = Library;
@@ -103,7 +104,7 @@ class Window : public QWidget {
     void load(bool automatic = false);
     void tagBooks(unsigned id, TagIndex tags);
     void lights();
-    void theme();
+    void styleInterface();
     void notice(QString text, int duration = 3000);
     void list(Mode target);
     void filter(bool keepSelection = false);

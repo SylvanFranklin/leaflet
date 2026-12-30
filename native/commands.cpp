@@ -3,7 +3,7 @@
 
 int Window::capacity() const {
     if (navigator()) return qBound(1, (height() - 64 - navigatorHeader - navigatorInset) / navigatorRow, 9);
-    return qMax(1, (height() - 248) / 56);
+    return qMax(1, (height() - pickerTop - pickerFooter) / pickerRow);
 }
 
 QRect Window::navigatorBox() const {
@@ -16,7 +16,7 @@ QRect Window::navigatorBox() const {
 }
 
 QRect Window::promptBox() const {
-    if (libraryVisible()) return {0, height() - 50, width(), 50};
+    if (libraryVisible()) return {0, height() - pickerFooter, width(), pickerFooter};
     const int w = qMin(600, width() - 48);
     return {(width() - w) / 2, height() - 62, w, 44};
 }
@@ -24,8 +24,8 @@ QRect Window::promptBox() const {
 int Window::indexAt(QPoint point) const {
     auto box = navigator() ? navigatorBox() : rect();
     if (!box.contains(point)) return -1;
-    const int y = point.y() - box.y() - (navigator() ? navigatorHeader : 188);
-    const int row = navigator() ? navigatorRow : 56;
+    const int y = point.y() - box.y() - (navigator() ? navigatorHeader : pickerTop);
+    const int row = navigator() ? navigatorRow : pickerRow;
     if (y < 0 || y >= row * capacity()) return -1;
     const int index = first + y / row;
     return index < matches.size() ? index : -1;
@@ -109,7 +109,7 @@ void Window::list(Mode target) {
         input.setText(target == Library ? prefs.query : QString());
     }
     input.setEchoMode(QLineEdit::Normal);
-    input.setPlaceholderText(target == Library    ? "Find a PDF…"
+    input.setPlaceholderText(target == Library    ? "Find a document…"
                              : target == Contents ? "Find a chapter…"
                                                   : "Find a mark…");
     input.show();
@@ -195,7 +195,7 @@ void Window::action(QString key) {
         toast.stop();
         update();
     }
-    if (previewPage) {
+    if (previewPage && key != "i" && key != "I") {
         int target = previewPage;
         resetHints();
         if (key == "Enter") jump(target);
@@ -233,8 +233,10 @@ void Window::action(QString key) {
     else if (op == "library")
         list(Library);
     else if (op == "dark" || op == "set light" || op == "set dark") {
-        prefs.dark = op == "dark" ? !prefs.dark : op == "set dark";
-        theme();
+        const bool dark = op == "dark" ? !prefs.darkPages : op == "set dark";
+        if (prefs.darkPages == dark) return;
+        prefs.darkPages = dark;
+        if (!preview.isNull()) preview.invertPixels();
         render();
     } else if (op == "lights") {
         prefs.lights = !prefs.lights;

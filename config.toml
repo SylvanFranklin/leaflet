@@ -8,7 +8,7 @@ fullscreen = false
 [reader]
 resume = true         # restore the last page when reopening a PDF
 traffic_lights = false
-dark = true
+dark = true           # invert document pages only, the interface stays black
 fit = "page"          # page or width
 zoom = 100            # 20..800 percent of the chosen fit
 scroll_step = 60      # 1..2000

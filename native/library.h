@@ -28,7 +28,7 @@ struct Settings {
     QStringList roots, lists;
     QMap<QString, QString> collections;
     QSet<QString> skip{"node_modules"};
-    bool dark = true, lights = true, width = false;
+    bool darkPages = true, lights = true, width = false;
     int step = 60, zoom = 100, cache = 128;
     QMap<QString, QString> keys;
     QSize windowSize{960, 760};

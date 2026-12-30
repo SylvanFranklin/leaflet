@@ -43,6 +43,7 @@ Window::Window()
     setWindowTitle("Leaflet");
     setWindowIcon(QIcon(logo));
     setFont(readerFont());
+    styleInterface();
     setMinimumSize(490, 360);
 
     setAcceptDrops(true);
@@ -201,7 +202,6 @@ void Window::load(bool automatic) {
         r.fit_width = prefs.width;
         r.zoom = prefs.zoom;
         images.setMaxCost(prefs.cache * 1024);
-        theme();
         lights();
     }
     if (automatic) render();
@@ -469,17 +469,19 @@ void Window::changeEvent(QEvent *event) {
         QTimer::singleShot(0, this, &Window::lights);
 }
 
-void Window::theme() {
+// The interface has one palette. The reader preference affects page rasters only.
+void Window::styleInterface() {
     QPalette pal = QApplication::palette();
-    bool dark = prefs.dark;
-    QColor bg(dark ? "#000000" : "#fcfaf8"), fg(dark ? "#ffffff" : "#28232a");
-    pal.setColor(QPalette::Window, bg);
-    pal.setColor(QPalette::Base, dark ? QColor("#000000") : QColor("#ffffff"));
-    pal.setColor(QPalette::Text, fg);
-    pal.setColor(QPalette::WindowText, fg);
-    pal.setColor(QPalette::PlaceholderText, dark ? QColor("#ffffff") : QColor("#887e82"));
+    for (auto role : {QPalette::Window, QPalette::Base, QPalette::ToolTipBase})
+        pal.setColor(role, Qt::black);
+    for (auto role : {QPalette::WindowText, QPalette::Text, QPalette::ToolTipText, QPalette::ButtonText,
+                      QPalette::PlaceholderText, QPalette::HighlightedText})
+        pal.setColor(role, Qt::white);
+    pal.setColor(QPalette::AlternateBase, QColor("#101010"));
+    pal.setColor(QPalette::Button, QColor("#171717"));
     pal.setColor(QPalette::Highlight, QColor("#a8143e"));
-    pal.setColor(QPalette::HighlightedText, Qt::white);
+    pal.setColor(QPalette::Disabled, QPalette::Text, QColor("#888888"));
+    QApplication::setPalette(pal);
     setPalette(pal);
     input.setFrame(false);
     input.setAttribute(Qt::WA_MacShowFocusRect, false);
@@ -487,18 +489,13 @@ void Window::theme() {
     edit.setColor(QPalette::Base, Qt::transparent);
     input.setPalette(edit);
     dictionary.word.setPalette(edit);
-    auto body = pal;
-    body.setColor(QPalette::Base, bg);
-    dictionary.result.setPalette(body);
+    dictionary.result.setPalette(pal);
     const auto style =
-        QString("QPushButton {color:%1; border:1px solid %2; background:%3; border-radius:6px;}"
-                "QPushButton:hover {border-color:%1;}"
-                "QPushButton:checked {color:white; background:#861236; border-color:#b21541;}")
-            .arg(fg.name(), dark ? "#484848" : "#d6cfd0", bg.name());
+        "QPushButton {color:white; border:1px solid #484848; background:black; border-radius:5px;}"
+        "QPushButton:hover {border-color:white;}"
+        "QPushButton:checked {color:white; background:#861236; border-color:#b21541;}";
     for (auto button : {&onlyPapers, &onlyTypst, &onlyOutline})
         button->setStyleSheet(style);
-    lights();
-    update();
 }
 void Window::arrange() {
     for (auto button : {&onlyPapers, &onlyTypst, &onlyOutline})
@@ -509,10 +506,10 @@ void Window::arrange() {
         int right = width() - pickerInset - 11;
         for (auto button : {&onlyOutline, &onlyTypst, &onlyPapers}) {
             const int length = button == &onlyOutline ? w + 14 : w;
-            button->setGeometry(right - length, 114, length, 26);
+            button->setGeometry(right - length, pickerSearch + 7, length, 26);
             right -= length + (narrow ? 4 : 6);
         }
-        input.setGeometry(pickerInset + 46, 104, onlyPapers.x() - pickerInset - 55, 46);
+        input.setGeometry(pickerInset + 36, pickerSearch + 1, onlyPapers.x() - pickerInset - 44, pickerSearchHeight - 2);
     } else if (navigator()) {
         const auto box = navigatorBox();
         input.setGeometry(box.x() + 46, box.y() + 3, box.width() - 62, navigatorHeader - 9);
@@ -520,7 +517,7 @@ void Window::arrange() {
         input.setGeometry(promptBox().adjusted(34, 3, -16, -3));
     if (mode != Reading) {
         auto f = font();
-        f.setPixelSize(mode == Library && width() >= 620 ? 17 : 15);
+        f.setPixelSize(15);
         input.setFont(f);
     }
     first = qMax(0, qMin(first, selected));
@@ -547,7 +544,7 @@ void Window::help() {
     line("Esc", "Dismiss a panel or return to the PDF picker");
     line("o   t   M", "Library, chapters, marks");
     line("#paper #typst #outline #locked", "Combine tags to filter the library");
-    line("Ctrl-t   Ctrl-i   Ctrl-d", "Picker · chapters, theme, dictionary");
+    line("Ctrl-t   Ctrl-i   Ctrl-d", "Picker · chapters, page colors, dictionary");
     line("Ctrl-g", "Show file, page and zoom briefly");
     line("↑ ↓   Ctrl-n/p   ↵", "Choose a result and open it");
     line("j k   h l", "Scroll vertically or horizontally");
@@ -562,7 +559,7 @@ void Window::help() {
     line("s   S", "Fit page width or show the whole page");
     line("+ −   zz", "Zoom in or out, center vertically");
     line("y   d / D", "Copy selection or toggle dictionary");
-    line("i / I   F", "Switch theme, fullscreen");
+    line("i / I   F", "Invert document colors, fullscreen");
     line("?   q", "Help or quit");
     dialog->show();
 }

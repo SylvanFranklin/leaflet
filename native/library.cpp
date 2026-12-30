@@ -62,7 +62,7 @@ Settings Settings::load(const QString &directory) {
     for (auto v : doc["keys"].toArray())
         s.keys.insert(v.toObject()["name"].toString(), v.toObject()["value"].toString());
     s.roots.removeDuplicates();
-    s.dark = doc["dark"].toBool();
+    s.darkPages = doc["dark"].toBool();
     s.lights = doc["lights"].toBool();
     s.width = doc["width"].toBool();
     s.step = doc["step"].toInt();

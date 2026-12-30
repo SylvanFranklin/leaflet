@@ -185,6 +185,10 @@ class Smoke {
         w.show();
         WAIT(!w.scanning && !w.tagging && w.matches.size() == 10);
         CHECK(w.onlyPapers.isVisible() && w.onlyTypst.isVisible() && w.onlyOutline.isVisible());
+        CHECK(w.indexAt({100, Window::pickerTop - 1}) == -1);
+        CHECK(w.indexAt({100, Window::pickerTop}) == 0);
+        CHECK(w.indexAt({100, Window::pickerTop + Window::pickerRow}) == 1);
+        CHECK(w.indexAt({100, w.height() - 2}) == -1);
         w.grab().save("library-tags.png");
         QTest::mouseClick(&w.onlyPapers, Qt::LeftButton);
         CHECK(w.matches.size() == 5 && w.onlyPapers.isChecked());
@@ -210,6 +214,7 @@ class Smoke {
         CHECK(w.input.cursorPosition() == 2 && w.input.text() == "#typst");
         CHECK(w.books[w.matches[w.selected]].path == choice);
         w.resize(490, 520);
+        CHECK(w.capacity() >= 10);
         CHECK(w.input.width() >= 200 && w.input.geometry().right() < w.onlyPapers.x());
         w.grab().save("small-tags.png");
         QTest::keyClick(&w.input, Qt::Key_Escape);
@@ -468,7 +473,7 @@ class Smoke {
             w.setAttribute(Qt::WA_ShowWithoutActivating);
             w.show();
             WAIT(!w.scanning && w.matches.size() == 3);
-            CHECK(w.prefs.dark);
+            CHECK(w.prefs.darkPages);
             CHECK(w.palette().window().color() == Qt::black);
             CHECK(w.palette().windowText().color() == Qt::white);
             CHECK(QFontInfo(w.font()).fixedPitch());
@@ -482,9 +487,10 @@ class Smoke {
             // Inspect both ends of the selected row on wide, high-DPI displays.
             auto ratio = dashboard.devicePixelRatio();
             for (int x : {Window::pickerInset + 4, w.width() - Window::pickerInset - 4})
-                CHECK(pixels.pixelColor(qRound(x * ratio), qRound(215 * ratio)) == QColor("#680d2a"));
+                CHECK(pixels.pixelColor(qRound(x * ratio), qRound((Window::pickerTop + Window::pickerRow / 2) * ratio)) == QColor("#680d2a"));
             dashboard.save("dashboard.png");
             w.resize(960, 760);
+            CHECK(w.capacity() >= 17);
             CHECK(w.input.width() > 600 && w.input.geometry().right() < w.onlyPapers.x());
             w.prefs.collections["notes"] = QFileInfo(base + "/sub").canonicalFilePath();
             w.input.setText("@notes dis");
@@ -501,16 +507,19 @@ class Smoke {
             CHECK(w.input.text() == "@notes dis");
             CHECK(w.matches.size() == 1);
             QTest::keyClick(&w.input, Qt::Key_D, Qt::ControlModifier);
-            CHECK(w.dictionary.isVisible() && w.prefs.dark);
+            CHECK(w.dictionary.isVisible() && w.prefs.darkPages);
             QTest::keyClick(&w.dictionary.word, Qt::Key_Escape);
             CHECK(w.dictionary.isHidden() && w.input.text() == "@notes dis" && w.matches.size() == 1);
             QTest::keyClick(&w.input, Qt::Key_I, Qt::ControlModifier);
-            CHECK(!w.prefs.dark && w.input.text() == "@notes dis");
+            CHECK(!w.prefs.darkPages && w.input.text() == "@notes dis");
             w.input.clear();
             w.action(":set dark");
-            CHECK(w.prefs.dark);
+            CHECK(w.prefs.darkPages);
             w.action(":set light");
-            CHECK(!w.prefs.dark);
+            CHECK(!w.prefs.darkPages);
+            CHECK(w.palette().window().color() == Qt::black && w.palette().text().color() == Qt::white);
+            CHECK(w.dictionary.result.palette().base().color() == Qt::black);
+            CHECK(QApplication::palette().window().color() == Qt::black);
 #ifdef Q_OS_MACOS
             if (qApp->platformName() == "cocoa") {
                 CHECK(checkLights(&w, false));
@@ -525,6 +534,8 @@ class Smoke {
             WAIT(w.framePage == 1 && !w.frame.isNull());
             CHECK(w.r.pages == 5 && w.r.step == 80);
             CHECK(w.paper().height() == w.height() && !w.input.isVisible());
+            CHECK(!w.frameDark && w.frame.pixelColor(0, 0) == Qt::white);
+            CHECK(w.paper().x() > 0 && w.grab().toImage().pixelColor(0, 0) == Qt::black);
 #ifdef Q_OS_MACOS
             if (qApp->platformName() == "cocoa") CHECK(checkLights(&w, false));
 #endif
@@ -598,6 +609,14 @@ class Smoke {
             w.action("a");
             WAIT(!w.preview.isNull());
             CHECK(w.r.page == 1);
+            CHECK(w.preview.pixelColor(0, 0) == Qt::black);
+            QTest::keyClicks(&w, "i");
+            WAIT(!w.frameDark);
+            CHECK(w.previewPage == 2 && w.preview.pixelColor(0, 0) == Qt::white);
+            CHECK(w.palette().window().color() == Qt::black);
+            QTest::keyClicks(&w, "I");
+            WAIT(w.frameDark);
+            CHECK(w.preview.pixelColor(0, 0) == Qt::black);
             w.action("Enter");
             WAIT(w.framePage == 2);
             CHECK(w.r.paper_w > w.r.paper_h);

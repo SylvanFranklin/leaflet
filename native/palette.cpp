@@ -26,7 +26,7 @@ struct Entry {
 };
 const QVector<Entry> entries{
     {"Download reference paper…", "download", false},
-    {"Open PDF file…", "file", false},
+    {"Open PDF or DjVu file…", "file", false},
     {"Search library", "o", false},
     {"Browse papers", "papers", false},
     {"Browse textbooks", "textbooks", false},
@@ -115,7 +115,7 @@ void Window::commandPalette() {
             item->setData(Qt::UserRole, entry.key);
             if (entry.document && path.isEmpty()) {
                 item->setFlags(Qt::NoItemFlags);
-                item->setText(entry.label + "   ·   Open a PDF first");
+                item->setText(entry.label + "   ·   Open a document first");
             } else if (list->currentRow() < 0)
                 list->setCurrentItem(item);
         }
@@ -167,8 +167,7 @@ void Window::runPaletteCommand(const QString &key) {
         return;
     }
     if (key == "file") {
-        const auto file = QFileDialog::getOpenFileName(this, "Open PDF", {}, "PDF (*.pdf *.PDF)");
-        if (!file.isEmpty()) open(file);
+        openFile();
         return;
     }
     if (key == "papers" || key == "textbooks") {

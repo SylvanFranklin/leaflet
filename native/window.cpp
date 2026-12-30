@@ -62,8 +62,7 @@ Window::Window()
             return;
         }
 #endif
-        auto file = QFileDialog::getOpenFileName(this, "Open PDF", {}, "PDF (*.pdf *.PDF)");
-        if (!file.isEmpty()) open(file);
+        openFile();
     });
     shortcut(QKeySequence::Close, [this] { close(); });
     shortcut(QKeySequence::Quit, [this] { close(); });
@@ -100,7 +99,7 @@ Window::Window()
     }
     onlyPapers.setToolTip("Filter by likely research papers");
     onlyTypst.setToolTip("Filter by PDFs compiled with Typst");
-    onlyOutline.setToolTip("Filter by PDFs with chapters · Ctrl+T opens the selected outline");
+    onlyOutline.setToolTip("Filter by documents with chapters · Ctrl+T opens the selected outline");
     dictionary.installEventFilter(this);
     dictionary.word.installEventFilter(this);
     dictionary.result.installEventFilter(this);
@@ -156,7 +155,7 @@ Window::~Window() {
     files.clear();
     tagger.clear();
     finder.clear();
-    renderer.start([this] { pdf.reset(); });
+    renderer.start([this] { document.reset(); });
     renderer.waitForDone();
     files.waitForDone();
     tagger.waitForDone();
@@ -194,8 +193,10 @@ void Window::load(bool automatic) {
         if (s.fullscreen != prefs.fullscreen)
             setWindowState(s.fullscreen ? windowState() | Qt::WindowFullScreen
                                         : windowState() & ~Qt::WindowFullScreen);
-        if (s.refreshSeconds) refresh.start(s.refreshSeconds * 1000);
-        else refresh.stop();
+        if (s.refreshSeconds)
+            refresh.start(s.refreshSeconds * 1000);
+        else
+            refresh.stop();
         if (mode == Library && input.text() == prefs.query) input.setText(s.query);
         prefs = s;
         r.step = prefs.step;
@@ -270,6 +271,12 @@ void Window::notice(QString text, int duration) {
     update();
 }
 
+void Window::openFile() {
+    const auto file = QFileDialog::getOpenFileName(this, "Open document", {},
+                                                   "PDF and DjVu (*.pdf *.PDF *.djvu *.DJVU *.djv *.DJV)");
+    if (!file.isEmpty()) open(file);
+}
+
 void Window::open(QString file, QString secret, bool showOutline) {
     if (file.startsWith("~/")) file.replace(0, 1, QDir::homePath());
     file = QFileInfo(file).absoluteFilePath();
@@ -297,12 +304,12 @@ void Window::open(QString file, QString secret, bool showOutline) {
     update();
     renderer.start([this, id, file, secret] {
         if (generation != id) return;
-        auto next = std::make_unique<Pdf>(file, secret);
+        auto next = Document::open(file, secret);
         auto error = next->error;
         auto locked = next->locked;
         int count = next->count;
         if (generation != id) return;
-        if (error.isEmpty()) pdf = std::move(next);
+        if (error.isEmpty()) document = std::move(next);
         QMetaObject::invokeMethod(this, [this, id, error, locked, file, secret, count] {
             if (generation != id) return;
             opening = false;
@@ -358,8 +365,8 @@ void Window::open(QString file, QString secret, bool showOutline) {
             normal();
             if (pendingOutline) list(Contents);
             renderer.start([this, id] {
-                if (id != generation || !pdf) return;
-                auto items = pdf->chapters();
+                if (id != generation || !document) return;
+                auto items = document->chapters();
                 QMetaObject::invokeMethod(this, [this, id, items] {
                     if (id == generation) {
                         chapters = items;
@@ -509,7 +516,8 @@ void Window::arrange() {
             button->setGeometry(right - length, pickerSearch + 7, length, 26);
             right -= length + (narrow ? 4 : 6);
         }
-        input.setGeometry(pickerInset + 36, pickerSearch + 1, onlyPapers.x() - pickerInset - 44, pickerSearchHeight - 2);
+        input.setGeometry(pickerInset + 36, pickerSearch + 1, onlyPapers.x() - pickerInset - 44,
+                          pickerSearchHeight - 2);
     } else if (navigator()) {
         const auto box = navigatorBox();
         input.setGeometry(box.x() + 46, box.y() + 3, box.width() - 62, navigatorHeader - 9);
@@ -541,9 +549,9 @@ void Window::help() {
         layout->addRow(label, new QLabel(info));
     };
     line("⌘K   ⌘⇧D", "Command palette, download reference");
-    line("Esc", "Dismiss a panel or return to the PDF picker");
+    line("Esc", "Dismiss a panel or return to the picker");
     line("o   t   M", "Library, chapters, marks");
-    line("#paper #typst #outline #locked", "Combine tags to filter the library");
+    line("#paper #typst #outline #locked #djvu", "Combine tags to filter the library");
     line("Ctrl-t   Ctrl-i   Ctrl-d", "Picker · chapters, page colors, dictionary");
     line("Ctrl-g", "Show file, page and zoom briefly");
     line("↑ ↓   Ctrl-n/p   ↵", "Choose a result and open it");

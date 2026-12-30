@@ -1,6 +1,6 @@
 #pragma once
 #include "library.h"
-#include "pdf.h"
+#include "document.h"
 #include <QtWidgets>
 #include <atomic>
 
@@ -23,7 +23,8 @@ class DictionaryPanel : public QWidget {
 
 class Window : public QWidget {
     static constexpr int pickerInset = 12, pickerSearch = 50, pickerSearchHeight = 40;
-    static constexpr int pickerTop = pickerSearch + pickerSearchHeight + 28, pickerRow = 34, pickerFooter = 36;
+    static constexpr int pickerTop = pickerSearch + pickerSearchHeight + 28, pickerRow = 34,
+                         pickerFooter = 36;
     static constexpr int navigatorHeader = 52, navigatorRow = 36, navigatorInset = 7;
     enum Mode { Library, Contents, Marks, Reading, Search, Password };
     Mode mode = Library, origin = Library;
@@ -84,7 +85,7 @@ class Window : public QWidget {
     int direction = 1;
     qint64 lastTurn = 0;
     // Only the render worker owns this document. Search has an independent context.
-    std::unique_ptr<Pdf> pdf;
+    std::unique_ptr<Document> document;
     QThreadPool renderer, finder, files, tagger;
     std::atomic_uint generation = 0, query = 0, index = 0, renderID = 0, selectID = 0;
     bool navigator() const { return mode == Contents || mode == Marks; }
@@ -98,6 +99,7 @@ class Window : public QWidget {
     QPointF position(QPointF point) const;
     int capacity() const;
     void save();
+    void openFile();
     void commandPalette();
     void runPaletteCommand(const QString &key);
     void downloadReference();

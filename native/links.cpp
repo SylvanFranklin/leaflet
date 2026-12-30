@@ -45,7 +45,7 @@ void Window::follow(Link link, bool peek) {
     renderer.start(
         [this, id, area, page = link.page, dark = prefs.darkPages] {
             if (id != previewID) return;
-            auto sz = pdf->info(page).size;
+            auto sz = document->info(page).size;
             if (sz.isEmpty() || !std::isfinite(sz.width() + sz.height())) {
                 QMetaObject::invokeMethod(this, [this, id] {
                     if (id == previewID) {
@@ -56,7 +56,7 @@ void Window::follow(Link link, bool peek) {
                 return;
             }
             auto target = sz.scaled(area, Qt::KeepAspectRatio).toSize();
-            auto image = pdf->render(page, target, QRect({}, target), dark);
+            auto image = document->render(page, target, QRect({}, target), dark);
             QMetaObject::invokeMethod(this, [this, id, image, dark]() mutable {
                 if (id != previewID) return;
                 if (image.isNull()) {

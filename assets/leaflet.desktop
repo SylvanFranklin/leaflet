@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Leaflet
-GenericName=PDF Reader
+GenericName=PDF and DjVu Reader
 Exec=leaflet %f
 Icon=leaflet
 Terminal=false
 Categories=Office;Viewer;
-MimeType=application/pdf;
+MimeType=application/pdf;image/vnd.djvu;image/vnd.djvu+multipage;image/x-djvu;

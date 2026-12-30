@@ -1,4 +1,5 @@
 #include "window.h"
+#include "pdf.h"
 #include "papers.h"
 #include "metadata.h"
 #include <QTest>
@@ -115,6 +116,104 @@ static void taggedPdf(const QString &file, const QByteArray &info, const QByteAr
 }
 
 class Smoke {
+    // field.djvu is a tiny, self-contained two-page book. The second page has
+    // a 90 degree rotation and is referenced by file ID from a nested bookmark.
+    static void djvu(const QString &root) {
+        const QString dir = root + "/Mixed";
+        const QString path = dir + "/Maple.dJvU";
+        CHECK(QDir().mkpath(dir + "/node_modules/pkg"));
+        CHECK(QFile::copy(":/tests/field.djvu", path));
+        CHECK(QFile::copy(path, dir + "/node_modules/pkg/hidden.djvu"));
+        CHECK(QFile::copy(":/tests/scan.djv", root + "/Silver.DJV"));
+        put(root + "/books.txt", "Silver.DJV\nMixed/Maple.dJvU\nMixed/node_modules/pkg/hidden.djvu\n");
+        linkedPdf(dir + "/Field guide.pdf");
+        put(dir + "/skip.djvutxt", "not a book");
+        put(root + "/leaflet/config.toml",
+            ("[reader]\ndark=false\ntraffic_lights=false\n[library]\nraymarch=false\npaths=['" + dir +
+             "']\nlists=['" + root + "/books.txt']\n")
+                .toUtf8());
+        auto book = Document::open(path);
+        CHECK(book->error.isEmpty() && book->count == 2 && !book->locked);
+        auto chapters = book->chapters();
+        CHECK(chapters.size() == 2 && chapters[1].depth == 1 && chapters[1].page == 2);
+        const auto info = book->info(1);
+        CHECK(info.size == QSize(240, 320) && book->info(2).size == QSize(320, 240));
+        CHECK(info.links.size() == 1 && info.links[0].page == 2);
+        CHECK(info.links[0].box == QRectF(20, 77, 95, 26));
+        const auto size = info.size.toSize() * 3;
+        auto full = book->render(1, size, QRect({}, size), false);
+        CHECK(full.size() == size && full.pixelColor(0, 0) == Qt::white);
+        const QRect region(27, 50, 479, 197);
+        auto snippet = book->render(1, size, region, false);
+        CHECK(snippet == full.copy(region));
+        snippet.invertPixels();
+        CHECK(snippet == book->render(1, size, region, true));
+        const auto hits = book->find(1, "MAPLE");
+        CHECK(hits.size() == 1 && hits[0] == QRectF(20, 17, 55, 26));
+        CHECK(book->find(1, "maple leaves").size() == 1 && book->find(2, "maple").isEmpty());
+        CHECK(book->select(1, hits[0].center(), {}, true).text == "Maple");
+        CHECK(book->select(1, {100, 28}, {28, 28}, false).text == "Maple leaves");
+        CHECK(book->select(1, {2, 2}, {}, true).text.isEmpty());
+        auto rotated = book->find(2, "birch");
+        CHECK(rotated.size() == 1 && rotated.first() == QRectF(17, 119, 26, 53));
+        auto second = book->render(2, {320, 240}, {0, 0, 320, 240}, false);
+        CHECK(!second.isNull());
+        auto patch = second.copy(rotated[0].toRect());
+        auto white = patch;
+        white.fill(Qt::white);
+        CHECK(patch != white);
+        // Image-only documents still render in color without a text layer.
+        auto scan = Document::open(root + "/Silver.DJV");
+        CHECK(scan->count == 1 && scan->chapters().isEmpty() && scan->info(1).links.isEmpty());
+        CHECK(scan->find(1, "tree").isEmpty() && scan->select(1, {25, 30}, {}, true).text.isEmpty());
+        const QSize small(160, 240);
+        auto color = scan->render(1, small, QRect({}, small), false);
+        CHECK(color.size() == small && color.pixelColor(20, 20).red() > 150);
+        CHECK(color.pixelColor(20, 200).blue() > 130);
+        const QRect crop(21, 35, 113, 146);
+        color.invertPixels();
+        CHECK(scan->render(1, small, crop, true) == color.copy(crop));
+        put(root + "/broken.djvu", "not a DjVu file");
+        CHECK(!Document::open(root + "/broken.djvu")->error.isEmpty());
+        Window w;
+        w.setAttribute(Qt::WA_ShowWithoutActivating);
+        w.show();
+        WAIT(!w.scanning && !w.tagging);
+        CHECK(w.matches.size() == 3 && w.palette().window().color() == Qt::black);
+        w.grab().save("mixed-picker.png");
+        w.input.setText("#DJVU");
+        CHECK(w.matches.size() == 2);
+        w.input.setText("#djvu #outline");
+        CHECK(w.matches.size() == 1 && w.books[w.matches.first()].name == "Maple");
+        w.input.setText("#djvu maple");
+        CHECK(w.matches.size() == 1);
+        auto details = w.books[w.matches.first()].details;
+        CHECK(details.tags == (Book::DjVu | Book::Outline) && details.pages == 2 && details.chapters == 2);
+        QTest::keyClick(&w.input, Qt::Key_Return);
+        WAIT(w.framePage == 1 && w.chaptersReady);
+        CHECK(!w.frameDark && w.frame.pixelColor(0, 0) == Qt::white);
+        CHECK(w.grab().toImage().pixelColor(0, 0) == Qt::black);
+        w.grab().save("djvu-light.png");
+        QTest::keyClicks(&w, "t");
+        CHECK(w.matches.size() == 2 && w.input.palette().text().color() == Qt::white);
+        w.grab().save("djvu-outline.png");
+        QTest::keyClick(&w.input, Qt::Key_Escape);
+        QTest::keyClicks(&w, "fa");
+        WAIT(w.framePage == 2);
+        w.action("I");
+        WAIT(w.frameDark);
+        CHECK(w.frame.pixelColor(0, 0) == Qt::black);
+        w.search("maple");
+        WAIT(!w.searching && w.hit == 0 && w.framePage == 1);
+        CHECK(w.hits.size() == 1 && w.hits.first().box == hits.first());
+        w.grab().save("djvu-hit.png");
+        w.action("Escape");
+        CHECK(w.mode == Window::Library && w.palette().window().color() == Qt::black);
+        w.input.setText("field");
+        QTest::keyClick(&w.input, Qt::Key_Return);
+        WAIT(w.mode == Window::Reading && !w.opening && w.framePage == 1);
+        CHECK(w.path.endsWith(".pdf") && w.frameDark);
+    }
     static void libraryTags(const QString &root) {
         const auto base = QDir(root).canonicalPath() + "/Shelf";
         const auto cache = root + "/tag-cache";
@@ -487,7 +586,9 @@ class Smoke {
             // Inspect both ends of the selected row on wide, high-DPI displays.
             auto ratio = dashboard.devicePixelRatio();
             for (int x : {Window::pickerInset + 4, w.width() - Window::pickerInset - 4})
-                CHECK(pixels.pixelColor(qRound(x * ratio), qRound((Window::pickerTop + Window::pickerRow / 2) * ratio)) == QColor("#680d2a"));
+                CHECK(pixels.pixelColor(qRound(x * ratio),
+                                        qRound((Window::pickerTop + Window::pickerRow / 2) * ratio)) ==
+                      QColor("#680d2a"));
             dashboard.save("dashboard.png");
             w.resize(960, 760);
             CHECK(w.capacity() >= 17);
@@ -539,7 +640,12 @@ class Smoke {
             QTest::keyClicks(&w.input, "frst");
             CHECK(w.matches.size() == 1);
             QTest::keyClick(&w.input, Qt::Key_Return);
-            WAIT(w.framePage == 1 && !w.frame.isNull());
+            if (!QTest::qWaitFor([&] { return w.framePage == 1 && !w.frame.isNull(); }, 10000)) {
+                qFatal("Open failed. Mode %d, opening %d, frame %d, page %d, query %s, file %s, requested "
+                       "%s, message %s",
+                       int(w.mode), w.opening, w.framePage, int(w.r.page), qPrintable(w.input.text()),
+                       qPrintable(w.path), qPrintable(w.requested), qPrintable(w.message));
+            }
             CHECK(w.r.pages == 5 && w.r.step == 80);
             CHECK(w.paper().height() == w.height() && !w.input.isVisible());
             CHECK(!w.frameDark && w.frame.pixelColor(0, 0) == Qt::white);
@@ -646,6 +752,7 @@ class Smoke {
             CHECK(w.framePage == 4 && !w.message.isEmpty());
         }
         libraryTags(root);
+        djvu(root);
         if (qEnvironmentVariableIsSet("LEAFLET_TEST_DOWNLOAD")) {
             Window live;
             live.show();

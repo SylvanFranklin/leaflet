@@ -1,4 +1,5 @@
 #include "library.h"
+#include "document.h"
 #include <algorithm>
 #include <numeric>
 
@@ -101,9 +102,12 @@ QVector<Book> scan(const Settings &s) {
             if (s.skip.contains(f.fileName())) continue;
             if (f.isDir())
                 todo << f.absoluteFilePath();
-            else if (f.isFile() && f.suffix().compare("pdf", Qt::CaseInsensitive) == 0)
-                books.append({f.completeBaseName(), f.absoluteFilePath(),
-                              f.lastModified().toMSecsSinceEpoch() / 1000., f.size()});
+            else if (f.isFile()) {
+                const auto title = Document::title(f.fileName());
+                if (!title.isEmpty())
+                    books.append({title, f.absoluteFilePath(), f.lastModified().toMSecsSinceEpoch() / 1000.,
+                                  f.size()});
+            }
         }
     }
 #endif
@@ -117,14 +121,13 @@ QVector<Book> scan(const Settings &s) {
             if (line.isEmpty() || line.startsWith('#')) continue;
             QFileInfo info(directory, expand(line));
             auto path = QDir::cleanPath(info.absoluteFilePath());
-            if (excludedRoot(path) || info.suffix().compare("pdf", Qt::CaseInsensitive) != 0 ||
-                !info.isFile())
-                continue;
+            const auto title = Document::title(info.fileName());
+            if (title.isEmpty() || excludedRoot(path) || !info.isFile()) continue;
             auto parts = path.split('/');
             if (std::any_of(parts.begin(), parts.end(), [&](auto &part) { return s.skip.contains(part); }))
                 continue;
-            books.append({info.completeBaseName(), info.canonicalFilePath(),
-                          info.lastModified().toMSecsSinceEpoch() / 1000., info.size()});
+            books.append({title, info.canonicalFilePath(), info.lastModified().toMSecsSinceEpoch() / 1000.,
+                          info.size()});
         }
     }
     std::sort(books.begin(), books.end(), [](const Book &a, const Book &b) {

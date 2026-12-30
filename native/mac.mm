@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <CoreServices/CoreServices.h>
 #include "library.h"
+#include "document.h"
 
 void trafficLights(QWidget *widget, bool visible) {
     NSWindow *window = [(__bridge NSView *)(void *)widget->winId() window];
@@ -43,10 +44,11 @@ QVector<Book> appleScan(const Settings &s) {
                         [walk skipDescendants];
                         continue;
                     }
-                    if (!name.endsWith(".pdf", Qt::CaseInsensitive) || name.size() == 4) continue;
+                    auto title = Document::title(name);
+                    if (title.isEmpty()) continue;
                     NSDictionary *values = [file resourceValuesForKeys:keys error:nil];
                     if (![values[NSURLIsRegularFileKey] boolValue]) continue;
-                    result.append({name.chopped(4), QString::fromNSString(file.path),
+                    result.append({title, QString::fromNSString(file.path),
                                    [values[NSURLContentModificationDateKey] timeIntervalSince1970],
                                    [values[NSURLFileSizeKey] longLongValue]});
                 }

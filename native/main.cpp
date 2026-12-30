@@ -42,13 +42,13 @@ int main(int argc, char **argv) {
         QCoreApplication app(argc, argv);
         QTextStream stream(stdout);
         if (help) {
-            stream << "Usage: leaflet [PDF | OPTION]\n"
+            stream << "Usage: leaflet [PDF | DJVU | OPTION]\n"
                       "  --init-config     Create config.toml if missing\n"
                       "  --default-config  Print the TOML template\n"
                       "  --check-config    Validate settings and print the config path\n"
                       "  --dump-config     Print parsed settings as JSON\n"
-                      "  --list            List PDF paths\n"
-                      "  --list-tags       List tags and PDF paths\n";
+                      "  --list            List PDF and DjVu paths\n"
+                      "  --list-tags       List tags and document paths\n";
             return 0;
         }
         if (defaults) {

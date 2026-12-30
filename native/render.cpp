@@ -39,7 +39,7 @@ void Window::render() {
         renderer.start(
             [this, page, id, seq] {
                 if (id != generation || seq != renderID) return;
-                auto meta = pdf->info(page);
+                auto meta = document->info(page);
                 QMetaObject::invokeMethod(this, [this, page, id, meta] {
                     if (id != generation) return;
                     pages.insert(page, meta);
@@ -82,8 +82,8 @@ void Window::render() {
         renderer.start(
             [this, id, seq, page, a, key, dark, showFrame] {
                 if (id != generation || seq != renderID) return;
-                auto image = pdf->render(page, QSize(a.width, a.height), region(a), dark);
-                auto error = pdf->error;
+                auto image = document->render(page, QSize(a.width, a.height), region(a), dark);
+                auto error = document->error;
                 QMetaObject::invokeMethod(this, [this, id, seq, image, key, error, showFrame] {
                     if (id != generation || seq != renderID) return;
                     if (image.isNull()) {
@@ -110,12 +110,12 @@ void Window::render() {
     renderer.start(
         [this, id, seq, next, state, ratio, dark]() mutable {
             if (id != generation || seq != renderID) return;
-            auto meta = pdf->info(next);
+            auto meta = document->info(next);
             if (meta.size.isEmpty() || !std::isfinite(meta.size.width() + meta.size.height())) return;
             leaf_layout(&state, meta.size.width(), meta.size.height());
             auto plan = leaf_raster(&state, ratio);
             if (seq != renderID || region(plan).size() != QSize(plan.width, plan.height)) return;
-            auto image = pdf->render(next, QSize(plan.width, plan.height), region(plan), dark);
+            auto image = document->render(next, QSize(plan.width, plan.height), region(plan), dark);
             auto key = cacheKey(next, plan, dark);
             QMetaObject::invokeMethod(this, [this, id, next, meta, image, key] {
                 if (id != generation || image.isNull()) return;
@@ -158,10 +158,10 @@ void Window::search(QString needle) {
     hit = -1;
     finder.clear();
     finder.start([this, id, needle, file = path, secret = password, start = int(r.page)] {
-        Pdf document(file, secret);
-        for (int i = 0; i < document.count && id == query; i++) {
-            int page = (start + i - 1) % document.count + 1;
-            auto results = document.find(page, needle);
+        auto source = Document::open(file, secret);
+        for (int i = 0; i < source->count && id == query; i++) {
+            int page = (start + i - 1) % source->count + 1;
+            auto results = source->find(page, needle);
             if (results.isEmpty()) continue;
             QMetaObject::invokeMethod(this, [this, page, id, results] {
                 if (id != query) return;
@@ -173,7 +173,7 @@ void Window::search(QString needle) {
                 update();
             });
         }
-        QMetaObject::invokeMethod(this, [this, id, error = document.error] {
+        QMetaObject::invokeMethod(this, [this, id, error = source->error] {
             if (id != query) return;
             searching = false;
             if (hits.isEmpty()) notice(error.isEmpty() ? "No matches" : error);
@@ -199,7 +199,7 @@ void Window::select(QPointF point, bool word) {
     renderer.start(
         [this, id, page = int(r.page), from = anchor, point, word] {
             if (id != selectID) return;
-            auto result = pdf->select(page, from, point, word);
+            auto result = document->select(page, from, point, word);
             QMetaObject::invokeMethod(this, [this, id, result] {
                 if (id == selectID) {
                     selection = result;

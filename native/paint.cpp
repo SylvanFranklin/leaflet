@@ -33,8 +33,8 @@ void Window::drawPicker(QPainter &p) {
     label(p, {brand + 40, 0, 140, pickerSearch}, "Leaflet");
     type(p, 12, fg);
     label(p, {x + w - 220, 0, 214, pickerSearch},
-          scanning  ? "Updating library…"
-          : tagging ? "Reading tags…"
+          scanning            ? "Updating library…"
+          : tagging           ? "Reading tags…"
           : books.size() == 1 ? "1 document"
                               : QString("%1 documents").arg(books.size()),
           Qt::AlignRight);
@@ -75,6 +75,7 @@ void Window::drawPicker(QPainter &p) {
             p.drawRoundedRect(QRectF(x, y + 1, w, pickerRow - 2), 6, 6);
         }
         QStringList badges;
+        if (book.details.tags & Book::DjVu) badges << "DjVu";
         if (book.details.tags & Book::Paper) badges << "Paper";
         if (book.details.tags & Book::Typst) badges << "Typst";
         if (book.details.tags & Book::Outline) badges << QString("Outline %1").arg(book.details.chapters);
@@ -89,8 +90,9 @@ void Window::drawPicker(QPainter &p) {
         int badgeX = left + p.fontMetrics().horizontalAdvance(title) + 9;
         for (const auto &name : std::as_const(badges)) {
             const QRect box(badgeX, y + (pickerRow - 18) / 2, small.horizontalAdvance(name) + 12, 18);
-            const QColor edge = active ? QColor(255, 255, 255, 130)
-                                      : name == "Paper" ? QColor("#cd4068") : QColor("#606060");
+            const QColor edge = active            ? QColor(255, 255, 255, 130)
+                                : name == "Paper" ? QColor("#cd4068")
+                                                  : QColor("#606060");
             p.setPen(QPen(edge, 1));
             p.setBrush(Qt::NoBrush);
             p.drawRoundedRect(box, 4, 4);
@@ -100,8 +102,8 @@ void Window::drawPicker(QPainter &p) {
         }
         type(p, 12, active ? fg : muted);
         if (folderWidth)
-            label(p, {folderRight - folderWidth + 6, y, folderWidth - 6, pickerRow},
-                  parentFolder(book.path), Qt::AlignRight, Qt::ElideLeft);
+            label(p, {folderRight - folderWidth + 6, y, folderWidth - 6, pickerRow}, parentFolder(book.path),
+                  Qt::AlignRight, Qt::ElideLeft);
         if (sizeWidth)
             label(p, {pagesRight + 4, y, sizeWidth - 4, pickerRow},
                   QLocale().formattedDataSize(book.bytes, 1, QLocale::DataSizeSIFormat), Qt::AlignRight);
@@ -134,8 +136,8 @@ void Window::drawPicker(QPainter &p) {
             status = "↑ ↓ Move    " + status + "    ⌘K Commands";
         else if (selected < matches.size()) {
             int start = x + p.fontMetrics().horizontalAdvance(status) + 22;
-            label(p, {start, foot, right - start, pickerFooter},
-                  parentFolder(books[matches[selected]].path), Qt::AlignRight, Qt::ElideLeft);
+            label(p, {start, foot, right - start, pickerFooter}, parentFolder(books[matches[selected]].path),
+                  Qt::AlignRight, Qt::ElideLeft);
         }
     }
     label(p, {x + 6, foot, w - 12, pickerFooter}, status);

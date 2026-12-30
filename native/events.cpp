@@ -76,8 +76,7 @@ bool Window::eventFilter(QObject *obj, QEvent *event) {
                 return true;
             }
             if (ctrl && code == Qt::Key_O) {
-                auto file = QFileDialog::getOpenFileName(this, "Open PDF", {}, "PDF (*.pdf *.PDF)");
-                if (!file.isEmpty()) open(file);
+                openFile();
                 return true;
             }
         }

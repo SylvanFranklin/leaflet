@@ -6,7 +6,7 @@ fullscreen = false
 
 
 [reader]
-resume = true         # restore the last page when reopening a PDF
+resume = true         # restore the last page when reopening a document
 traffic_lights = false
 dark = true           # invert document pages only, the interface stays black
 fit = "page"          # page or width
@@ -21,7 +21,7 @@ refresh_seconds = 120 # idle library refresh, 0 disables it
 raymarch = true       # inherit [extensions.pdf] paths and exclude
 paths = []            # additional roots
 exclude = []          # extra folder names, node_modules is always skipped
-# lists = ["~/Documents/reading-list.txt"]  # one PDF path per line
+# lists = ["~/Documents/reading-list.txt"]  # one PDF or DjVu path per line
 
 # Named roots join the library. Type @papers in the dashboard to narrow it.
 [collections]

@@ -1,5 +1,6 @@
 #include "papers.h"
 #include "window.h"
+#include "pdf.h"
 #include <QtNetwork>
 
 namespace Papers {

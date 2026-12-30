@@ -185,6 +185,12 @@ Book::Details identify(fz_context *ctx, const QString &path) {
     // A search must not download an offline iCloud file just to show a badge.
     if (stat(file.constData(), &info) || (info.st_flags & SF_DATALESS)) return {};
 #endif
+    if (Document::isDjVu(path)) {
+        auto document = Document::open(path);
+        if (document->count <= 0) return {};
+        const int chapters = document->chapters().size();
+        return {Book::DjVu | (chapters ? Book::Outline : 0), document->count, chapters};
+    }
     Metadata data;
     readMetadata(ctx, file.constData(), data);
     if (data.locked) return {Book::Locked};

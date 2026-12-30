@@ -1,3 +1,4 @@
+#include "../tests/headless.h"
 #include "window.h"
 #include <algorithm>
 
@@ -10,7 +11,7 @@ class ViewerBenchmark {
         auto wait = [&](Window &window, int page) {
             while ((window.opening || window.framePage != page) && timer.elapsed() < 15000)
                 QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 5);
-            if (window.opening || window.framePage != page) qFatal("No raster received for page %d", page);
+            if (window.opening || window.framePage != page) failTest("No raster received for page %d", page);
             return timer.nsecsElapsed() / 1e6;
         };
         Window w;
@@ -36,7 +37,7 @@ class ViewerBenchmark {
             timer.restart();
             w.open(other);
             wait(w, 1);
-            if (w.tabs.size() != 2) qFatal("Expected two distinct documents");
+            if (w.tabs.size() != 2) failTest("Expected two distinct documents");
             measurements.clear();
             for (int i = 0; i < 102; ++i) {
                 timer.restart();
@@ -69,6 +70,7 @@ int main(int argc, char **argv) {
     if (!prefs.open(QIODevice::WriteOnly)) return 2;
     prefs.write("[library]\nraymarch=false\n");
     prefs.close();
+    defaultToOffscreen();
     QApplication app(argc, argv);
     QStandardPaths::setTestModeEnabled(true);
     app.setApplicationName("LeafletBench-" + QFileInfo(tmp.path()).fileName());

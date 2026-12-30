@@ -1,3 +1,4 @@
+#include "headless.h"
 #include "window.h"
 #include "pdf.h"
 #include "papers.h"
@@ -11,7 +12,7 @@ bool checkLights(QWidget *widget, bool visible);
 #endif
 #define CHECK(x)                                                                                             \
     do {                                                                                                     \
-        if (!(x)) qFatal("Failed at line %d: %s", __LINE__, #x);                                             \
+        if (!(x)) failTest("Failed at line %d: %s", __LINE__, #x);                                           \
     } while (0)
 #define WAIT(x) CHECK(QTest::qWaitFor([&] { return (x); }, 10000))
 
@@ -95,7 +96,7 @@ static void lockedPdf(const QString &source, const QString &target) {
         pdf_drop_document(ctx, doc);
     }
     fz_catch(ctx) {
-        qFatal("Cannot create test PDF: %s", fz_caught_message(ctx));
+        failTest("Cannot create test PDF: %s", fz_caught_message(ctx));
     }
     fz_drop_context(ctx);
 }
@@ -917,10 +918,10 @@ class Smoke {
             CHECK(w.matches.size() == 1);
             QTest::keyClick(&w.input, Qt::Key_Return);
             if (!QTest::qWaitFor([&] { return w.framePage == 1 && !w.frame.isNull(); }, 10000)) {
-                qFatal("Open failed. Mode %d, opening %d, frame %d, page %d, query %s, file %s, requested "
-                       "%s, message %s",
-                       int(w.mode), w.opening, w.framePage, int(w.tab->r.page), qPrintable(w.input.text()),
-                       qPrintable(w.tab->path), qPrintable(w.requested), qPrintable(w.message));
+                failTest("Open failed. Mode %d, opening %d, frame %d, page %d, query %s, file %s, requested "
+                         "%s, message %s",
+                         int(w.mode), w.opening, w.framePage, int(w.tab->r.page), qPrintable(w.input.text()),
+                         qPrintable(w.tab->path), qPrintable(w.requested), qPrintable(w.message));
             }
             CHECK(w.tab->r.pages == 5 && w.tab->r.step == 80);
             CHECK(w.paper().height() == w.height() && !w.input.isVisible());
@@ -941,9 +942,9 @@ class Smoke {
             w.resize(960, 760);
             WAIT(w.tab->r.paper_w == 960 && w.frameSize.width() == qRound(960 * w.devicePixelRatioF()));
             if (w.tab->r.y != w.tab->r.step)
-                qFatal("Resize changed the reading offset from %d to %d at %dx%d on page %d",
-                       int(w.tab->r.step), int(w.tab->r.y), int(w.tab->r.width), int(w.tab->r.height),
-                       int(w.tab->r.page));
+                failTest("Resize changed the reading offset from %d to %d at %dx%d on page %d",
+                         int(w.tab->r.step), int(w.tab->r.y), int(w.tab->r.width), int(w.tab->r.height),
+                         int(w.tab->r.page));
             panels(w);
             QTest::keyClicks(&w, "S");
             CHECK(!w.tab->r.fit_width && w.tab->r.paper_h <= w.tab->r.height);
@@ -961,7 +962,7 @@ class Smoke {
                                  10000)) {
                 qWarning() << "Search state" << w.mode << w.tab->searching << w.tab->hit << w.tab->hits.size()
                            << w.tab->r.page << w.framePage << w.requested << w.message;
-                qFatal("Missing search result");
+                failTest("Missing search result");
             }
             CHECK(w.tab->r.y > 0);
             w.action("I");
@@ -1059,6 +1060,7 @@ int main(int argc, char **argv) {
     CHECK(tmp.isValid());
     qputenv("HOME", tmp.path().toUtf8());
     qputenv("XDG_CONFIG_HOME", tmp.path().toUtf8());
+    defaultToOffscreen();
     QApplication app(argc, argv);
     QStandardPaths::setTestModeEnabled(true);
     app.setApplicationName("LeafletTest-" + QFileInfo(tmp.path()).fileName());

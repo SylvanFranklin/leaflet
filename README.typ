@@ -145,7 +145,8 @@ cmake -S . -B .build/release -DCMAKE_BUILD_TYPE=Release
 cmake --build .build/release -j 4
 ctest --test-dir .build/release --output-on-failure
 ```
-For a headless test use `QT_QPA_PLATFORM=offscreen`. Set
+The integration test and viewer benchmark run offscreen by default. On macOS,
+set `QT_QPA_PLATFORM=cocoa` to show windows and test native window controls. Set
 `LEAFLET_TEST_DICTIONARY=1` to include live local dictionary checks.
 On macOS run `tools/bundle.sh` for an ad hoc signed application with bundled
 dependencies. On Debian run `cpack -G DEB` from the build directory.

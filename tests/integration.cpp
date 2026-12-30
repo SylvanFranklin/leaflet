@@ -25,6 +25,20 @@ static void makePdf(QString path) {
     for (int i = 1; i <= 5; i++) {
         if (i > 1) CHECK(out.newPage());
         p.drawText(65, 90, QString("A field guide to trees · %1").arg(i));
+        if (i == 1) {
+            p.save();
+            p.setFont(QFont("Times New Roman", 14));
+            p.drawText(QRect(65, 125, 400, 520), Qt::TextWordWrap,
+                       "Look first at how the leaves meet the twig. A pair at the same height on opposite "
+                       "sides of a stem suggests an ash or a dogwood. A single leaf at each node points "
+                       "to a different group of trees.\n\n"
+                       "In winter, the same pattern is visible in the buds and the scars left by fallen "
+                       "leaves. Choose a twig from the edge of the crown, where the last season’s growth "
+                       "can still be traced back to a ring of small scales.\n\n"
+                       "Bark changes as a tree grows. The smooth silver surface of a young trunk may be "
+                       "deeply furrowed by the time the first branches reach the canopy.");
+            p.restore();
+        }
         if (i == 3) p.drawText(80, 705, "maple");
     }
 }
@@ -38,20 +52,95 @@ static void linkedPdf(const QString &file) {
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 540 720] /Annots [5 0 R] /Resources << >> >>",
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 720 540] /Resources << >> >>",
         "<< /Type /Annot /Subtype /Link /Rect [60 500 180 560] /Dest [4 0 R /Fit] >>",
-        "<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 1 >>",
-        "<< /Title (References) /Parent 6 0 R /Dest [4 0 R /Fit] >>"};
-    QByteArray pdf = "%PDF-1.7\n", xref = "xref\n0 8\n0000000000 65535 f \n";
+        "<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 2 >>",
+        "<< /Title (Field notes) /Parent 6 0 R /Dest [3 0 R /Fit] /First 8 0 R /Last 8 0 R /Count 1 >>",
+        "<< /Title (References) /Parent 7 0 R /Dest [4 0 R /Fit] >>"};
+    QByteArray pdf = "%PDF-1.7\n", xref = "xref\n0 9\n0000000000 65535 f \n";
     int id = 1;
     for (const auto &object : objects) {
         xref += QByteArray::number(pdf.size()).rightJustified(10, '0') + " 00000 n \n";
         pdf += QByteArray::number(id++) + " 0 obj\n" + object + "\nendobj\n";
     }
-    pdf += xref + "trailer\n<< /Root 1 0 R /Size 8 >>\nstartxref\n" + QByteArray::number(pdf.size()) +
+    pdf += xref + "trailer\n<< /Root 1 0 R /Size 9 >>\nstartxref\n" + QByteArray::number(pdf.size()) +
            "\n%%EOF\n";
     put(file, pdf);
 }
 
 class Smoke {
+    static void panels(Window &w) {
+        WAIT(w.chaptersReady);
+        const auto page = w.grab().toImage();
+        CHECK(w.r.width == w.width() && w.r.height == w.height() && w.paper().left() == 0);
+        CHECK(w.r.fit_width && w.r.y == 80);
+        const auto pageID = w.frame.cacheKey();
+        const auto title = w.windowTitle();
+        QTest::keyClicks(&w, "t");
+        CHECK(w.mode == Window::Contents && w.windowTitle() == title && w.matches.isEmpty());
+        QTest::keyClicks(&w.input, "bud");
+        // Simulate an outline arriving after the first few keystrokes.
+        w.chapters = {{"A field guide to trees", 1}, {"Leaves and stems", 1, 1},    {"Winter buds", 2, 1},
+                      {"Bark and sapwood", 3, 1},    {"Identifying evergreens", 4}, {"Further reading", 5}};
+        w.list(Window::Contents);
+        CHECK(w.input.text() == "bud" && w.matches.size() == 1);
+        w.input.clear();
+        auto box = w.navigatorBox();
+        CHECK(w.selected == 1 && box.contains(w.input.geometry()) && box.width() < w.width());
+        auto overlay = w.grab().toImage();
+        overlay.save("chapters.png");
+        CHECK(overlay != page && w.frame.cacheKey() == pageID);
+        // The text below the floating panel must be the actual reading view.
+        QRect bottom(0, overlay.height() * 2 / 3, overlay.width(), overlay.height() / 3);
+        CHECK(overlay.copy(bottom) == page.copy(bottom));
+        QTest::keyClicks(&w.input, "ever");
+        CHECK(w.navigatorBox().top() == box.top() && w.navigatorBox().height() < box.height());
+        QTest::keyClick(&w.input, Qt::Key_Escape);
+        CHECK(w.mode == Window::Reading && w.r.y == 80 && w.r.page == 1 && w.r.fit_width);
+        CHECK(w.grab().toImage() == page);
+        QTest::keyClicks(&w, "t");
+        QTest::mouseClick(&w, Qt::LeftButton, Qt::NoModifier, QPoint(10, 40));
+        CHECK(w.mode == Window::Reading && w.r.page == 1 && !w.dragging);
+        QTest::keyClicks(&w, "M");
+        CHECK(w.mode == Window::Marks && w.navigatorBox().contains(w.input.geometry()));
+        QTest::keyClick(&w.input, Qt::Key_Escape);
+        CHECK(w.grab().toImage() == page);
+        QTest::keyClicks(&w, "/");
+        CHECK(w.mode == Window::Search && w.promptBox().contains(w.input.geometry()));
+        QTest::keyClick(&w.input, Qt::Key_Escape);
+        CHECK(w.grab().toImage() == page);
+        QTest::keyClick(&w, Qt::Key_G, Qt::ControlModifier);
+        CHECK(w.message.contains("Forest.PDF") && w.message.contains("1 / 5") && w.toast.isActive());
+        QTest::keyClicks(&w, "t");
+        QTest::keyClick(&w.input, Qt::Key_Down);
+        CHECK(w.selected == 2);
+        QTest::keyClick(&w.input, Qt::Key_Return);
+        WAIT(w.mode == Window::Reading && w.framePage == 2);
+        QTest::keyClicks(&w, "t");
+        CHECK(w.selected == 2);
+        QTest::mouseClick(&w, Qt::LeftButton, Qt::NoModifier,
+                          w.navigatorBox().topLeft() + QPoint(20, Window::navigatorHeader + 10));
+        WAIT(w.mode == Window::Reading && w.framePage == 1);
+        QTest::keyClicks(&w, "d");
+        WAIT(w.frameDark);
+        w.grab().save("seamless-dark.png");
+        QTest::keyClicks(&w, "t");
+        w.grab().save("chapters-dark.png");
+        for (int i = 0; i < 40; ++i)
+            w.chapters.append({QString("Appendix %1").arg(i), 5});
+        w.list(Window::Contents);
+        w.resize(510, 380);
+        WAIT(w.r.width == 510 && w.r.height == 380);
+        CHECK(w.rect().contains(w.navigatorBox()) && w.navigatorBox().contains(w.input.geometry()));
+        QTest::keyClick(&w.input, Qt::Key_PageDown);
+        CHECK(w.first > 0 && w.selected < w.first + w.capacity());
+        QTest::keyClick(&w.input, Qt::Key_Escape);
+        CHECK(w.mode == Window::Reading && w.r.page == 1);
+        w.resize(960, 760);
+        WAIT(w.r.width == 960 && w.r.height == 760);
+        QTest::keyClicks(&w, "d");
+        WAIT(!w.frameDark);
+        w.chapters.clear();
+    }
+
   public:
     static void run(QString root) {
         auto base = root + "/Books";
@@ -142,6 +231,10 @@ class Smoke {
             QTest::keyClick(&w.input, Qt::Key_Return);
             WAIT(w.framePage == 1 && !w.frame.isNull());
             CHECK(w.r.pages == 5 && w.r.step == 80);
+            CHECK(w.paper().height() == w.height() && !w.input.isVisible());
+#ifdef Q_OS_MACOS
+            if (qApp->platformName() == "cocoa") CHECK(checkLights(&w, false));
+#endif
             w.grab().save("reader.png");
             QTest::keyClicks(&w, "s");
             CHECK(w.r.fit_width == 1 && w.r.paper_w == w.width() && w.r.paper_h > w.r.height);
@@ -153,6 +246,7 @@ class Smoke {
             w.resize(960, 760);
             WAIT(w.r.paper_w == 960 && w.frameSize.width() == qRound(960 * w.devicePixelRatioF()));
             CHECK(w.r.y == w.r.step);
+            panels(w);
             QTest::keyClicks(&w, "S");
             CHECK(!w.r.fit_width && w.r.paper_h <= w.r.height);
             QTest::keyClicks(&w, "xmaG");
@@ -166,8 +260,8 @@ class Smoke {
             QTest::keyClicks(&w.input, "maple");
             QTest::keyClick(&w.input, Qt::Key_Return);
             if (!QTest::qWaitFor([&] { return !w.searching && w.framePage == 3 && w.hit == 0; }, 10000)) {
-                qWarning() << "Search state" << w.mode << w.searching << w.hit << w.hits.size()
-                           << w.r.page << w.framePage << w.requested << w.message;
+                qWarning() << "Search state" << w.mode << w.searching << w.hit << w.hits.size() << w.r.page
+                           << w.framePage << w.requested << w.message;
                 qFatal("Missing search result");
             }
             CHECK(w.r.y > 0);
@@ -189,7 +283,13 @@ class Smoke {
             linkedPdf(root + "/references.pdf");
             w.open(root + "/references.pdf");
             WAIT(w.framePage == 1 && !w.chapters.isEmpty());
-            CHECK(w.pages[1].links.size() == 1 && w.chapters.first().page == 2);
+            CHECK(w.pages[1].links.size() == 1 && w.chapters.size() == 2);
+            CHECK(w.chapters.last().page == 2 && w.chapters.last().depth == 1);
+            // A blank dark PDF should be black down to its last pixel, with no reader labels or bar.
+            auto blank = w.grab().toImage();
+            auto solid = blank;
+            solid.fill(Qt::black);
+            CHECK(blank == solid);
             QTest::keyClicks(&w, "sf");
             CHECK(w.r.fit_width && w.hints.size() == 1);
             QTest::keyClick(&w, Qt::Key_Escape);

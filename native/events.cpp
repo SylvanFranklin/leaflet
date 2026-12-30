@@ -124,10 +124,17 @@ void Window::wheelEvent(QWheelEvent *e) {
 }
 void Window::mousePressEvent(QMouseEvent *e) {
     if (picker()) {
-        int y = e->pos().y() - 188;
-        if (y >= 0 && y < capacity() * 56 && first + y / 56 < matches.size()) {
-            selected = first + y / 56;
-            update();
+        if (navigator() && !navigatorBox().contains(e->pos())) {
+            normal();
+            return;
+        }
+        int index = indexAt(e->pos());
+        if (index >= 0) {
+            selected = index;
+            if (navigator() && e->button() == Qt::LeftButton)
+                choose();
+            else
+                update();
         } else
             input.setFocus();
         return;
@@ -185,7 +192,11 @@ void Window::mouseReleaseEvent(QMouseEvent *e) {
 }
 void Window::mouseDoubleClickEvent(QMouseEvent *e) {
     if (picker()) {
-        if (e->pos().y() >= 188 && e->pos().y() < 188 + capacity() * 56) choose();
+        int index = indexAt(e->pos());
+        if (index >= 0) {
+            selected = index;
+            choose();
+        }
     } else if (mode == Reading && !opening && paper().contains(e->pos())) {
         dragging = false;
         anchor = position(e->position());

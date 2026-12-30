@@ -8,6 +8,7 @@ QFont readerFont();
 
 class Window : public QWidget {
     static constexpr int pickerInset = 16;
+    static constexpr int navigatorHeader = 52, navigatorRow = 36, navigatorInset = 7;
     enum Mode { Library, Contents, Marks, Reading, Command, Search, Define, Password };
     Mode mode = Library, origin = Library;
     QString configDir, path, password, pendingPath, queuedFile;
@@ -22,7 +23,8 @@ class Window : public QWidget {
     QVector<int> matches;
     int selected = 0, first = 0;
     bool scanning = false, opening = false, searching = false, dragging = false;
-    QString message, pendingKeys;
+    bool chaptersReady = false;
+    QString message;
     QTimer toast, refresh, renderDelay;
     QVector<int> back, forward;
     QMap<QString, int> marks;
@@ -63,7 +65,13 @@ class Window : public QWidget {
     std::unique_ptr<Pdf> pdf;
     QThreadPool renderer, finder, files;
     std::atomic_uint generation = 0, query = 0, index = 0, renderID = 0, selectID = 0;
-    bool picker() const { return mode <= Marks; }
+    bool navigator() const { return mode == Contents || mode == Marks; }
+    bool picker() const { return mode == Library || navigator(); }
+    bool prompting() const { return mode > Reading; }
+    bool libraryVisible() const { return mode == Library || (prompting() && origin == Library); }
+    QRect navigatorBox() const;
+    QRect promptBox() const;
+    int indexAt(QPoint point) const;
     QRect paper() const;
     QPointF position(QPointF point) const;
     int capacity() const;
@@ -71,7 +79,7 @@ class Window : public QWidget {
     void load();
     void lights();
     void theme();
-    void notice(QString text);
+    void notice(QString text, int duration = 3000);
     void list(Mode target);
     void filter();
     void choose();
@@ -90,6 +98,8 @@ class Window : public QWidget {
     void help();
     void drawPicker(QPainter &p);
     void drawPage(QPainter &p);
+    void drawNavigator(QPainter &p);
+    void drawPrompt(QPainter &p);
     void arrange();
 
   protected:

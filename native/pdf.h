@@ -7,6 +7,7 @@
 struct Chapter {
     QString title;
     int page;
+    int depth = 0;
 };
 struct Link {
     QRectF box;

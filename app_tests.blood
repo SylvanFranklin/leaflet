@@ -68,5 +68,9 @@ test "reading keys fit the current page and reserve f for link hints" {
     assert r.paper_w == 960 && r.y == 60
     assert key(mut r, "S") == "draw"
     layout(mut r, 600.0, 900.0)
-    assert r.paper_h == 800 && r.y == 0
+    assert r.paper_h == r.height && r.y == 0
+    assert key(mut r, "C-g") == "info"
+    assert key(mut r, ":info") == "info"
+    layout(mut r, 1500.0, 600.0)
+    assert r.paper_w == r.width
 }

@@ -22,12 +22,13 @@ Escape from a PDF returns to the picker. In the picker it clears the filter or r
   [`J K` · Space · `Ctrl-f/b`], [Move by page. Counts work, for example `3J`.],
   [`gg` · `G` · `42G` · `:42`], [Go to the first, last or specified page.],
   [`s` · `S` · `+` · `-`], [Fit the window width for reading, show the whole page, or adjust zoom. The `w` key also fits width.],
-  [`o` · `t` · `M` · `[ ]`], [Search files, chapters or marks. Step between chapters.],
+  [`o` · `t` · `M` · `[ ]`], [Open the library, float chapters or marks over the page, or step between chapters. Type to filter. Return jumps and Escape dismisses the panel.],
+  [`Ctrl-g` · `:info`], [Briefly show the filename, page and zoom. Reading has no permanent status bar.],
   [`ma` · `'a` · `Ctrl-o/i`], [Set or recall mark a. Jump back or forward.],
   [`/` · `n N` · Escape], [Search document text, visit hits or return to the picker.],
   [`f` · `p`], [Type a link label to follow or preview. Press Return to jump from a preview or Escape to dismiss. Right-click an internal link to preview it.],
   [`y` · `D` · `:define maple`], [Drag to select, double-click a word, copy it or look it up. With no selection, D prompts for a word.],
-  [`d` · `F` · `:lights`], [Toggle dark rendering, fullscreen or the three macOS window buttons. The native title bar stays resizable.],
+  [`d` · `F` · `:lights`], [Toggle dark rendering, fullscreen or the three macOS window buttons. The native macOS window stays resizable with its title hidden.],
   [`?` · `:open path` · `q`], [Show shortcuts, open a path or quit.],
 )
 

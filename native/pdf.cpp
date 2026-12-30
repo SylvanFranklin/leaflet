@@ -71,14 +71,14 @@ QVector<Chapter> Pdf::chapters() {
     fz_catch(ctx) {
         return {};
     }
-    QVector<fz_outline *> stack;
-    if (root) stack.append(root);
+    QVector<QPair<fz_outline *, int>> stack;
+    if (root) stack.append({root, 0});
     while (!stack.isEmpty() && out.size() < 100000) {
-        auto node = stack.takeLast();
+        auto [node, depth] = stack.takeLast();
         if (node->title && node->page.page >= 0 && node->page.page < count)
-            out.append({QString::fromUtf8(node->title), node->page.page + 1});
-        if (node->next) stack.append(node->next);
-        if (node->down) stack.append(node->down);
+            out.append({QString::fromUtf8(node->title), node->page.page + 1, depth});
+        if (node->next) stack.append({node->next, depth});
+        if (node->down) stack.append({node->down, depth + 1});
     }
     fz_drop_outline(ctx, root);
     return out;

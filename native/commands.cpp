@@ -2,7 +2,33 @@
 #include <cmath>
 
 int Window::capacity() const {
+    if (navigator()) return qBound(1, (height() - 64 - navigatorHeader - navigatorInset) / navigatorRow, 9);
     return qMax(1, (height() - 248) / 56);
+}
+
+QRect Window::navigatorBox() const {
+    const int w = qMin(640, width() - 64);
+    const int fixed = navigatorHeader + navigatorInset;
+    // Anchor the search field while the list shortens with each keystroke.
+    const int full = fixed + capacity() * navigatorRow;
+    const int count = qBound(1, int(matches.size()), capacity());
+    return {(width() - w) / 2, (height() - full) / 3, w, fixed + count * navigatorRow};
+}
+
+QRect Window::promptBox() const {
+    if (libraryVisible()) return {0, height() - 50, width(), 50};
+    const int w = qMin(600, width() - 48);
+    return {(width() - w) / 2, height() - 62, w, 44};
+}
+
+int Window::indexAt(QPoint point) const {
+    auto box = navigator() ? navigatorBox() : rect();
+    if (!box.contains(point)) return -1;
+    const int y = point.y() - box.y() - (navigator() ? navigatorHeader : 188);
+    const int row = navigator() ? navigatorRow : 56;
+    if (y < 0 || y >= row * capacity()) return -1;
+    const int index = first + y / row;
+    return index < matches.size() ? index : -1;
 }
 void Window::filter() {
     auto q = input.text().simplified();
@@ -18,10 +44,27 @@ void Window::filter() {
     matches = ranked(catalog, rows.size(), q);
     if (!root.isEmpty()) matches.removeIf([&](int i) { return !books[i].path.startsWith(root); });
     first = selected = 0;
-    update();
+    if (mode == Contents && q.isEmpty()) {
+        // Start at the current section even when the outline spans hundreds of rows.
+        int current = 0;
+        for (int i = 0; i < matches.size(); ++i) {
+            const int page = rows[matches[i]].page;
+            if (page <= r.page && page >= current) {
+                selected = i;
+                current = page;
+            }
+        }
+        first = qBound(0, selected - capacity() / 2, qMax(0, int(matches.size()) - capacity()));
+    }
+    arrange();
 }
 void Window::list(Mode target) {
+    const bool keepQuery = target == Contents && mode == Contents;
     mode = target;
+    if (navigator()) {
+        dragging = false;
+        message.clear();
+    }
     unsetCursor();
     rows.clear();
     if (target == Library)
@@ -37,15 +80,17 @@ void Window::list(Mode target) {
         catalog += item.title.normalized(QString::NormalizationForm_C).toCaseFolded().toUtf8();
         catalog += '\0';
     }
-    input.clear();
+    if (!keepQuery) {
+        QSignalBlocker block(input);
+        input.clear();
+    }
     input.setEchoMode(QLineEdit::Normal);
     input.setPlaceholderText(target == Library    ? "Find a PDF…"
                              : target == Contents ? "Find a chapter…"
                                                   : "Find a mark…");
     input.show();
     input.setFocus();
-    setWindowTitle("Leaflet");
-    arrange();
+    if (target == Library) setWindowTitle("Leaflet");
     filter();
 }
 void Window::choose() {
@@ -96,8 +141,8 @@ void Window::accept() {
     }
     auto text = input.text();
     auto target = mode;
-    if (origin <= Marks)
-        list(origin);
+    if (origin == Library)
+        list(Library);
     else
         normal();
     if (target == Search) search(text);
@@ -106,17 +151,22 @@ void Window::accept() {
     if (target == Password) open(pendingPath, text);
 }
 void Window::escape() {
-    if (picker() && !input.text().isEmpty()) {
+    if (mode == Library && !input.text().isEmpty()) {
         input.clear();
         return;
     }
-    if (!picker() && mode != Reading && origin <= Marks)
+    if (prompting() && origin <= Marks)
         list(origin);
     else
         normal();
 }
 void Window::action(QString key) {
     if (opening) return;
+    if (mode == Reading && !message.isEmpty()) {
+        message.clear();
+        toast.stop();
+        update();
+    }
     if (previewPage) {
         int target = previewPage;
         resetHints();
@@ -153,12 +203,7 @@ void Window::action(QString key) {
         return;
     }
     QString op = QString::fromUtf8(output.constData(), n);
-    if (op == "pending") {
-        pendingKeys += key;
-        update();
-        return;
-    }
-    pendingKeys.clear();
+    if (op == "pending") return;
     if (op == "quit")
         close();
     else if (op == "library")
@@ -193,6 +238,14 @@ void Window::action(QString key) {
             forward.clear();
         }
         if (op == "jump" || op == "draw") changed(old);
+        if (op == "info")
+            notice(QString("%1   %2 / %3   %4 %5%")
+                       .arg(QFileInfo(path).fileName())
+                       .arg(r.page)
+                       .arg(r.pages)
+                       .arg(r.fit_width ? "width" : "fit")
+                       .arg(r.zoom),
+                   2000);
         if (op == "toc") list(Contents);
         if (op == "links" || op == "preview") beginHints(op == "preview");
         if (op == "next_chapter" || op == "previous_chapter") {

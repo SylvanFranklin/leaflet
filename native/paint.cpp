@@ -21,16 +21,10 @@ void Window::drawPicker(QPainter &p) {
     p.fillRect(rect(), palette().window());
     p.drawPixmap(QRect(x - 6, 29, 62, 62), logo);
     type(p, 29, fg, QFont::DemiBold);
-    label(p, {x + 66, 30, w - 200, 58},
-          mode == Library    ? "Leaflet"
-          : mode == Contents ? "Contents"
-                             : "Marks");
+    label(p, {x + 66, 30, w - 200, 58}, "Leaflet");
     type(p, 13, muted);
     label(p, {x + w - 220, 30, 220, 58},
-          mode == Library && scanning ? "Updating library…"
-          : mode == Library           ? QString("%1 PDFs").arg(books.size())
-                                      : QFileInfo(path).completeBaseName(),
-          Qt::AlignRight);
+          scanning ? "Updating library…" : QString("%1 PDFs").arg(books.size()), Qt::AlignRight);
     p.setPen(QPen(rule, 1));
     p.setBrush(palette().base());
     p.drawRoundedRect(QRectF(x, 103, w, 48), 11, 11);
@@ -40,10 +34,8 @@ void Window::drawPicker(QPainter &p) {
     p.drawLine(x + 28, 130, x + 33, 135);
     type(p, 11, muted, QFont::DemiBold);
     label(p, {x + 12, 155, w - 130, 32},
-          input.text().isEmpty() ? (mode == Library    ? "RECENTLY MODIFIED"
-                                    : mode == Contents ? "CHAPTERS"
-                                                       : "SAVED MARKS")
-                                 : QString("%1 MATCHES").arg(matches.size()));
+          input.text().isEmpty() || prompting() ? "RECENTLY MODIFIED"
+                                                : QString("%1 MATCHES").arg(matches.size()));
     if (!matches.isEmpty())
         label(p, {x + w - 120, 155, 108, 32}, QString("%1 / %2").arg(selected + 1).arg(matches.size()),
               Qt::AlignRight);
@@ -57,51 +49,43 @@ void Window::drawPicker(QPainter &p) {
             p.setPen(Qt::NoPen);
             p.drawRoundedRect(QRectF(x, y, w, 54), 9, 9);
         }
-        if (mode == Library) {
-            auto &b = books[index];
-            p.setBrush(Qt::NoBrush);
-            p.setPen(QPen(active ? accent : muted, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            QPainterPath icon;
-            icon.moveTo(x + 17, y + 16);
-            icon.lineTo(x + 29, y + 16);
-            icon.lineTo(x + 35, y + 22);
-            icon.lineTo(x + 35, y + 38);
-            icon.lineTo(x + 17, y + 38);
-            icon.closeSubpath();
-            icon.moveTo(x + 29, y + 16);
-            icon.lineTo(x + 29, y + 22);
-            icon.lineTo(x + 35, y + 22);
-            icon.moveTo(x + 21, y + 28);
-            icon.lineTo(x + 31, y + 28);
-            icon.moveTo(x + 21, y + 32);
-            icon.lineTo(x + 28, y + 32);
-            p.drawPath(icon);
-            type(p, 15, active ? accent : fg, QFont::DemiBold);
-            label(p, {x + 50, y + 6, w - 175, 22}, item.title);
-            type(p, 12, muted);
-            QString parent = QFileInfo(b.path).absolutePath();
-            if (parent.startsWith(QDir::homePath() + "/") || parent == QDir::homePath())
-                parent.replace(0, QDir::homePath().size(), "~");
-            label(p, {x + 50, y + 27, w - 175, 20}, parent, Qt::AlignLeft, Qt::ElideLeft);
-            label(p, {x + w - 119, y, 101, 54},
-                  QLocale().formattedDataSize(b.bytes, 1, QLocale::DataSizeSIFormat), Qt::AlignRight);
-        } else {
-            type(p, 15, active ? accent : fg, QFont::Medium);
-            label(p, {x + 16, y, w - 120, 54}, item.title);
-            type(p, 13, muted);
-            label(p, {x + w - 100, y, 84, 54}, QString("p. %1").arg(item.page), Qt::AlignRight);
-        }
+        auto &b = books[index];
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(active ? accent : muted, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        QPainterPath icon;
+        icon.moveTo(x + 17, y + 16);
+        icon.lineTo(x + 29, y + 16);
+        icon.lineTo(x + 35, y + 22);
+        icon.lineTo(x + 35, y + 38);
+        icon.lineTo(x + 17, y + 38);
+        icon.closeSubpath();
+        icon.moveTo(x + 29, y + 16);
+        icon.lineTo(x + 29, y + 22);
+        icon.lineTo(x + 35, y + 22);
+        icon.moveTo(x + 21, y + 28);
+        icon.lineTo(x + 31, y + 28);
+        icon.moveTo(x + 21, y + 32);
+        icon.lineTo(x + 28, y + 32);
+        p.drawPath(icon);
+        type(p, 15, active ? accent : fg, QFont::DemiBold);
+        label(p, {x + 50, y + 6, w - 175, 22}, item.title);
+        type(p, 12, muted);
+        QString parent = QFileInfo(b.path).absolutePath();
+        if (parent.startsWith(QDir::homePath() + "/") || parent == QDir::homePath())
+            parent.replace(0, QDir::homePath().size(), "~");
+        label(p, {x + 50, y + 27, w - 175, 20}, parent, Qt::AlignLeft, Qt::ElideLeft);
+        label(p, {x + w - 119, y, 101, 54},
+              QLocale().formattedDataSize(b.bytes, 1, QLocale::DataSizeSIFormat), Qt::AlignRight);
     }
     if (matches.isEmpty()) {
         type(p, 16, muted);
         label(p, {x, 188, w, height() - 240},
-              !input.text().isEmpty() ? "No matches"
-              : mode == Library
-                  ? (scanning ? "Looking for PDFs…" : "Drop a PDF here or add a folder in :config")
-              : mode == Contents ? "This document has no outline"
-                                 : "Press m followed by a letter to save a page",
+              !books.isEmpty() ? "No matches"
+              : scanning       ? "Looking for PDFs…"
+                               : "Drop a PDF here or add a folder in :config",
               Qt::AlignHCenter);
     }
+    if (prompting()) return;
     p.setPen(rule);
     p.drawLine(x, height() - 51, x + w, height() - 51);
     type(p, 13, muted);
@@ -110,15 +94,79 @@ void Window::drawPicker(QPainter &p) {
     label(p, {x + 6, height() - 49, w - 12, 48}, status);
 }
 
+static void panel(QPainter &p, QRect box, const QPalette &palette) {
+    p.save();
+    p.setPen(Qt::NoPen);
+    for (int i = 12; i > 0; i -= 2) {
+        p.setBrush(QColor(0, 0, 0, 5 + (12 - i) * 2));
+        p.drawRoundedRect(box.adjusted(-i, -i + 4, i, i + 4), 12 + i, 12 + i);
+    }
+    auto border = palette.windowText().color();
+    border.setAlpha(85);
+    p.setPen(QPen(border, 1));
+    p.setBrush(palette.window());
+    p.drawRoundedRect(box, 12, 12);
+    p.restore();
+}
+
+void Window::drawNavigator(QPainter &p) {
+    const QRect box = navigatorBox();
+    const auto fg = palette().windowText().color();
+    panel(p, box, palette());
+    p.save();
+    p.translate(box.topLeft());
+    const int w = box.width();
+    p.setPen(QPen(fg, 1.5, Qt::SolidLine, Qt::RoundCap));
+    for (int y : {18, 24, 30}) {
+        p.drawPoint(18, y);
+        p.drawLine(23, y, 33, y);
+    }
+    auto divider = fg;
+    divider.setAlpha(56);
+    p.setPen(divider);
+    p.drawLine(1, navigatorHeader - 5, w - 1, navigatorHeader - 5);
+    if (matches.isEmpty()) {
+        type(p, 14, fg);
+        label(p, {18, navigatorHeader, w - 36, navigatorRow},
+              mode == Contents && !chaptersReady ? "Loading chapters…"
+              : !input.text().isEmpty()          ? "No matches"
+              : mode == Contents                 ? "This PDF has no outline"
+                                                 : "No saved marks");
+    }
+    for (int i = first; i < qMin(int(matches.size()), first + capacity()); ++i) {
+        const auto &row = rows[matches[i]];
+        const int y = navigatorHeader + (i - first) * navigatorRow;
+        if (i == selected) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(prefs.dark ? QColor("#680d2a") : QColor("#f6e7eb"));
+            p.drawRoundedRect(navigatorInset, y, w - 2 * navigatorInset, navigatorRow, 6, 6);
+        }
+        const int x = 18 + qMin(row.depth, 5) * 15;
+        type(p, 14, fg, row.depth == 0 ? QFont::DemiBold : QFont::Normal);
+        label(p, {x, y, w - x - 94, navigatorRow}, row.title);
+        type(p, 13, fg);
+        label(p, {w - 88, y, 68, navigatorRow}, QString::number(row.page), Qt::AlignRight);
+    }
+    p.restore();
+}
+
+void Window::drawPrompt(QPainter &p) {
+    const auto box = promptBox();
+    if (!libraryVisible()) panel(p, box, palette());
+    type(p, 15, palette().windowText().color(), QFont::DemiBold);
+    label(p, {box.x() + 15, box.y(), 18, box.height()},
+          mode == Command  ? ":"
+          : mode == Search ? "/"
+          : mode == Define ? "D"
+                           : "*");
+}
+
 void Window::drawPage(QPainter &p) {
-    bool dark = prefs.dark;
-    auto fg = palette().windowText().color();
+    const bool dark = prefs.dark;
     p.fillRect(rect(), dark ? QColor("#000000") : QColor("#e8e6e5"));
     p.save();
-    p.setClipRect(0, 0, width(), height() - 32);
     if (framePage == r.page && frameDark == dark && !frame.isNull()) {
         auto page = paper();
-        p.fillRect(page.translated(0, 2), QColor(0, 0, 0, 24));
         p.fillRect(page, dark ? Qt::black : Qt::white);
         double sx = double(page.width()) / frameSize.width(), sy = double(page.height()) / frameSize.height();
         p.drawImage(QRectF(page.x() + frameClip.x() * sx, page.y() + frameClip.y() * sy,
@@ -132,46 +180,28 @@ void Window::drawPage(QPainter &p) {
             p.fillRect(hits[i].box, i == hit ? QColor(255, 133, 40, 155) : QColor(255, 218, 41, 100));
         for (auto box : selection.boxes)
             p.fillRect(box, QColor(76, 160, 246, 110));
-    } else {
-        type(p, 16, fg);
-        label(p, rect(), QString("Page %1").arg(r.page), Qt::AlignHCenter);
     }
     p.restore();
+    if (mode != Reading) return;
     drawHints(p);
-    int y = height() - 32;
-    p.fillRect(0, y, width(), 32, palette().window());
-    type(p, 13, fg, QFont::Normal);
-    if (mode != Reading) {
-        label(p, {12, y, 22, 32}, mode == Command ? ":" : mode == Search ? "/" : mode == Define ? "D" : "*");
-        return;
+    if (!message.isEmpty() && hints.isEmpty() && !previewPage) {
+        type(p, 13, palette().windowText().color());
+        const int w = qMin(width() - 48, p.fontMetrics().horizontalAdvance(message) + 32);
+        const QRect box((width() - w) / 2, height() - 56, w, 36);
+        panel(p, box, palette());
+        label(p, box.adjusted(16, 0, -16, 0), message, Qt::AlignHCenter, Qt::ElideMiddle);
     }
-    auto status = opening ? "Opening…" : message;
-    if (!hints.isEmpty()) status = previewMode ? "Preview link · type a label" : "Follow link · type a label";
-    if (status.isEmpty()) status = pendingKeys;
-    if (status.isEmpty() && (!hits.isEmpty() || searching))
-        status = QString("%1/%2 %3").arg(hit + 1).arg(hits.size()).arg(searching ? "searching…" : "matches");
-    if (status.isEmpty()) status = QFileInfo(path).completeBaseName();
-    label(p, {14, y, width() - 258, 32}, status);
-    label(p, {width() - 240, y, 226, 32},
-          QString("%1 %2%   %3 / %4").arg(r.fit_width ? "width" : "fit").arg(r.zoom).arg(r.page).arg(r.pages),
-          Qt::AlignRight);
-    if (r.pages > 0) p.fillRect(0, y, width() * r.page / r.pages, 2, QColor("#b21541"));
 }
+
 void Window::paintEvent(QPaintEvent *) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    if (picker())
+    if (libraryVisible())
         drawPicker(p);
-    else if (origin <= Marks && mode != Reading) {
-        auto current = mode;
-        mode = origin;
-        drawPicker(p);
-        mode = current;
-        p.fillRect(0, height() - 50, width(), 50, palette().window());
-        type(p, 14, palette().windowText().color(), QFont::Medium);
-        label(p, {12, height() - 32, 22, 32}, mode == Command ? ":" : mode == Password ? "*" : "D");
-    } else
+    else
         drawPage(p);
+    if (navigator()) drawNavigator(p);
+    if (prompting()) drawPrompt(p);
 }
 
 void Window::drawHints(QPainter &p) {
@@ -179,22 +209,19 @@ void Window::drawHints(QPainter &p) {
         p.fillRect(rect(), QColor(16, 10, 14, 170));
         auto sz = preview.size() / devicePixelRatioF();
         QRect box(QPoint(), sz);
-        box.moveCenter(QPoint(width() / 2, height() / 2 - 24));
-        p.setBrush(palette().window());
-        p.setPen(Qt::NoPen);
-        p.drawRoundedRect(box.adjusted(-12, -12, 12, 44), 10, 10);
-        p.drawImage(box, preview);
-        type(p, 13, palette().windowText().color(), QFont::Medium);
-        label(p, {0, box.bottom() + 4, width(), 38},
-              QString("Page %1     ↵   Jump     Esc   Dismiss").arg(previewPage), Qt::AlignHCenter);
+        box.moveCenter(rect().center());
+        if (!preview.isNull()) {
+            panel(p, box.adjusted(-8, -8, 8, 8), palette());
+            p.drawImage(box, preview);
+        }
     } else if (!hints.isEmpty()) {
         auto size = pages.value(r.page).size;
         for (auto &h : std::as_const(hints)) {
             if (!h.code.startsWith(hintPrefix)) continue;
             auto x = paper().x() + h.link.box.left() * r.paper_w / size.width();
             auto y = paper().y() + h.link.box.top() * r.paper_h / size.height();
-            QRect tag(qBound(0, int(x), width() - 36), qBound(0, int(y), height() - 55),
-                      10 + h.code.size() * 10, 20);
+            const int tagWidth = 10 + h.code.size() * 10;
+            QRect tag(qBound(0, int(x), width() - tagWidth), qBound(0, int(y), height() - 20), tagWidth, 20);
             p.setBrush(QColor("#a5143c"));
             p.setPen(Qt::white);
             p.drawRoundedRect(tag, 4, 4);

@@ -33,6 +33,12 @@ Window::Window()
     auto configFile = configDir + "/leaflet/config.toml";
     if (!QFile::exists(configFile) && QFile::copy(":/config.toml", configFile))
         QFile::setPermissions(configFile, QFile::ReadOwner | QFile::WriteOwner);
+#if defined(Q_OS_MACOS) && QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    if (qApp->platformName() == "cocoa") {
+        setWindowFlags(windowFlags() | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint);
+        setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
+    }
+#endif
     setWindowTitle("Leaflet");
     setWindowIcon(QIcon(logo));
     setFont(readerFont());
@@ -138,7 +144,7 @@ void Window::load() {
         QMetaObject::invokeMethod(this, [this, id, result = std::move(result)] {
             if (index != id) return;
             scanning = false;
-            if (!picker() && mode != Reading && origin == Library) {
+            if (prompting() && origin == Library) {
                 // Retain the list behind the command prompt until its rows can be rebuilt.
                 rows.clear();
                 matches.clear();
@@ -158,9 +164,9 @@ void Window::load() {
         });
     });
 }
-void Window::notice(QString text) {
+void Window::notice(QString text, int duration) {
     message = text;
-    toast.start(4500);
+    toast.start(duration);
     update();
 }
 
@@ -222,6 +228,7 @@ void Window::open(QString file, QString secret) {
             back.clear();
             forward.clear();
             chapters.clear();
+            chaptersReady = false;
             hits.clear();
             hitRanges.clear();
             hit = -1;
@@ -251,6 +258,7 @@ void Window::open(QString file, QString secret) {
                 QMetaObject::invokeMethod(this, [this, id, items] {
                     if (id == generation) {
                         chapters = items;
+                        chaptersReady = true;
                         if (mode == Contents) list(Contents);
                     }
                 });
@@ -330,19 +338,25 @@ void Window::theme() {
     update();
 }
 void Window::arrange() {
-    const int inset = pickerInset;
-    input.setGeometry(picker() ? QRect(inset + 46, 104, width() - 2 * inset - 62, 46)
-                               : QRect(34, height() - 32, width() - 52, 32));
-    QFont f = font();
-    f.setPixelSize(picker() ? 17 : 14);
-    input.setFont(f);
+    if (mode == Library)
+        input.setGeometry(pickerInset + 46, 104, width() - 2 * pickerInset - 62, 46);
+    else if (navigator()) {
+        const auto box = navigatorBox();
+        input.setGeometry(box.x() + 46, box.y() + 3, box.width() - 62, navigatorHeader - 9);
+    } else if (prompting())
+        input.setGeometry(promptBox().adjusted(34, 3, -16, -3));
+    if (mode != Reading) {
+        auto f = font();
+        f.setPixelSize(mode == Library ? 17 : 15);
+        input.setFont(f);
+    }
     first = qMax(0, qMin(first, selected));
     if (selected >= first + capacity()) first = selected - capacity() + 1;
     update();
 }
 void Window::resizeEvent(QResizeEvent *) {
     arrange();
-    if (!picker()) renderDelay.start(35);
+    if (!libraryVisible()) renderDelay.start(35);
 }
 void Window::help() {
     auto dialog = new QDialog(this);
@@ -355,8 +369,9 @@ void Window::help() {
         label->setFont(readerFont());
         layout->addRow(label, new QLabel(info));
     };
-    line("Esc", "Return to the PDF picker");
-    line("o   t   M", "Library, contents, marks");
+    line("Esc", "Dismiss a panel or return to the PDF picker");
+    line("o   t   M", "Library, chapters, marks");
+    line("Ctrl-g", "Show file, page and zoom briefly");
     line("↑ ↓   Ctrl-n/p   ↵", "Choose a result and open it");
     line("j k   h l", "Scroll vertically or horizontally");
     line("J K   Space", "Next or previous page, advance");

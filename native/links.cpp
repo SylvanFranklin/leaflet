@@ -14,7 +14,7 @@ void Window::beginHints(bool peek) {
     resetHints();
     previewMode = peek;
     auto meta = pages.value(r.page);
-    auto viewport = QRectF(position({0, 0}), position({double(width()), double(height() - 32)}));
+    auto viewport = QRectF(position({0, 0}), position({double(width()), double(height())}));
     for (const auto &link : meta.links)
         if (viewport.intersects(link.box) && (!peek || link.page > 0)) hints.append({{}, link});
     for (int i = 0; i < hints.size(); i++) {

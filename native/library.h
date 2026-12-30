@@ -4,11 +4,25 @@
 #include "leaflet.h"
 
 struct Book {
-    enum Tag { Paper = 1, Typst = 2 };
+    enum Tag { Paper = 1, Typst = 2, Outline = 4, Locked = 8 };
+    static constexpr struct {
+        Tag flag;
+        const char *token;
+    } filters[] = {{Paper, "#paper"}, {Typst, "#typst"}, {Outline, "#outline"}, {Locked, "#locked"}};
     QString name, path;
     double modified;
     qint64 bytes;
-    int tags = 0;
+    struct Details {
+        int tags = 0;
+        int pages = 0;
+        int chapters = 0;
+
+        bool valid() const {
+            if (tags == Locked) return pages == 0 && chapters == 0;
+            return !(tags & ~(Paper | Typst | Outline)) && pages > 0 && chapters >= 0 &&
+                   bool(tags & Outline) == (chapters > 0);
+        }
+    } details;
 };
 struct Settings {
     QStringList roots, lists;

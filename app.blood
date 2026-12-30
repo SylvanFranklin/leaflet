@@ -155,8 +155,8 @@ priv fn key(mut r: Reader, k: str) -> str {
         "S" => command(mut r, "fit")
         "F" => "fullscreen"
         "o" | "C-p" => "library"
-        "d" => "dark"
-        "D" => "define"
+        "i" | "I" => "dark"
+        "d" | "D" => "define"
         "f" => "links"
         "p" => "preview"
         "]" => "next_chapter"

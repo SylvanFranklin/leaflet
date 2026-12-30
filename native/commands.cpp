@@ -39,13 +39,12 @@ void Window::filter(bool keepSelection) {
         auto words = q.split(' ', Qt::SkipEmptyParts);
         words.removeIf([&](const QString &token) {
             if (token.startsWith('#')) {
-                if (token.compare("#paper", Qt::CaseInsensitive) == 0)
-                    filterTags |= Book::Paper;
-                else if (token.compare("#typst", Qt::CaseInsensitive) == 0)
-                    filterTags |= Book::Typst;
-                else
-                    return false;
-                return true;
+                for (auto [flag, name] : Book::filters) {
+                    if (token.compare(name, Qt::CaseInsensitive) != 0) continue;
+                    filterTags |= flag;
+                    return true;
+                }
+                return false;
             }
             if (token.startsWith('@') && root.isEmpty()) {
                 root = prefs.collections.value(token.mid(1).toCaseFolded());
@@ -58,11 +57,12 @@ void Window::filter(bool keepSelection) {
         q = words.join(' ');
         onlyPapers.setChecked(filterTags & Book::Paper);
         onlyTypst.setChecked(filterTags & Book::Typst);
+        onlyOutline.setChecked(filterTags & Book::Outline);
     }
     matches = ranked(catalog, rows.size(), q);
     if (!root.isEmpty() || filterTags)
         matches.removeIf([&](int i) {
-            return (books[i].tags & filterTags) != filterTags ||
+            return (books[i].details.tags & filterTags) != filterTags ||
                    (!root.isEmpty() && !books[i].path.startsWith(root));
         });
     if (previous == -1) first = 0;
@@ -113,15 +113,15 @@ void Window::list(Mode target) {
                              : target == Contents ? "Find a chapter…"
                                                   : "Find a mark…");
     input.show();
-    input.setFocus();
+    if (dictionary.isHidden()) input.setFocus();
     if (target == Library) setWindowTitle("Leaflet");
     filter();
 }
-void Window::choose() {
+void Window::choose(bool showOutline) {
     if (selected < 0 || selected >= matches.size()) return;
     auto idx = matches[selected];
     if (mode == Library)
-        open(books[idx].path);
+        open(books[idx].path, {}, showOutline);
     else {
         int page = rows[idx].page;
         normal();
@@ -149,7 +149,6 @@ void Window::prompt(Mode target) {
     input.clear();
     input.setEchoMode(target == Password ? QLineEdit::Password : QLineEdit::Normal);
     input.setPlaceholderText(target == Search     ? "Search document"
-                             : target == Define   ? "Look up a word"
                              : target == Password ? "Password"
                                                   : "Command");
     input.show();
@@ -171,10 +170,13 @@ void Window::accept() {
         normal();
     if (target == Search) search(text);
     if (target == Command) action(":" + text);
-    if (target == Define && !text.isEmpty()) define(text);
-    if (target == Password) open(pendingPath, text);
+    if (target == Password) open(pendingPath, text, pendingOutline);
 }
 void Window::escape() {
+    if (!dictionary.isHidden()) {
+        closeDictionary();
+        return;
+    }
     if (mode == Library && !input.text().isEmpty()) {
         input.clear();
         return;
@@ -186,6 +188,10 @@ void Window::escape() {
 }
 void Window::action(QString key) {
     if (opening) return;
+    if (!dictionary.isHidden() && key == "Escape") {
+        closeDictionary();
+        return;
+    }
     if (mode == Reading && !message.isEmpty()) {
         message.clear();
         toast.stop();
@@ -250,9 +256,12 @@ void Window::action(QString key) {
         open(op.mid(5));
     else if (op.startsWith("define "))
         define(op.mid(7));
-    else if (op == "define")
-        define(selection.text);
-    else if (op == "config")
+    else if (op == "define") {
+        if (dictionary.isHidden())
+            define(selection.text);
+        else
+            closeDictionary();
+    } else if (op == "config")
         QDesktopServices::openUrl(QUrl::fromLocalFile(configDir + "/leaflet/config.toml"));
     else if (op == "unknown")
         notice("Unknown command · :help");

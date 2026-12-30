@@ -7,17 +7,34 @@
 QFont readerFont();
 class TagIndex;
 
+// A transparent child covers the current view, including any live picker controls.
+class DictionaryPanel : public QWidget {
+  public:
+    explicit DictionaryPanel(QWidget *parent);
+    QLineEdit word{this};
+    QTextEdit result{this};
+    QRect box;
+    void arrange();
+
+  protected:
+    void resizeEvent(QResizeEvent *) override { arrange(); }
+    void paintEvent(QPaintEvent *) override;
+};
+
 class Window : public QWidget {
     static constexpr int pickerInset = 16;
     static constexpr int navigatorHeader = 52, navigatorRow = 36, navigatorInset = 7;
-    enum Mode { Library, Contents, Marks, Reading, Command, Search, Define, Password };
+    enum Mode { Library, Contents, Marks, Reading, Command, Search, Password };
     Mode mode = Library, origin = Library;
     QString configDir, path, password, pendingPath, queuedFile;
+    bool pendingOutline = false, queuedOutline = false;
     Settings prefs;
     leaflet_Reader r{};
     QSettings history;
     QLineEdit input{this};
-    QPushButton onlyPapers{"#paper", this}, onlyTypst{"#typst", this};
+    QPushButton onlyPapers{"#paper", this}, onlyTypst{"#typst", this}, onlyOutline{"#outline", this};
+    DictionaryPanel dictionary{this};
+    std::atomic_uint lookupID = 0;
     int filterTags = 0;
     bool tagging = false;
     QPixmap logo{":/assets/leaflet.png"};
@@ -87,7 +104,7 @@ class Window : public QWidget {
     void notice(QString text, int duration = 3000);
     void list(Mode target);
     void filter(bool keepSelection = false);
-    void choose();
+    void choose(bool showOutline = false);
     void normal();
     void prompt(Mode target);
     void accept();
@@ -100,6 +117,7 @@ class Window : public QWidget {
     void focusHit(int n);
     void select(QPointF point, bool word);
     void define(QString word);
+    void closeDictionary();
     void help();
     void drawPicker(QPainter &p);
     void drawPage(QPainter &p);
@@ -125,7 +143,7 @@ class Window : public QWidget {
   public:
     Window();
     ~Window();
-    void open(QString file, QString secret = {});
+    void open(QString file, QString secret = {}, bool showOutline = false);
     friend class Smoke;
     friend class ViewerBenchmark;
 };

@@ -66,7 +66,7 @@ Window::Window()
     shortcut(QKeySequence::Quit, [this] { close(); });
 #ifdef Q_OS_MACOS
     shortcut(QKeySequence::Find, [this] {
-        if (mode == Reading) action("/");
+        if (mode == Reading && dictionary.isHidden()) action("/");
     });
     shortcut(QKeySequence::Preferences, [this] { action(":config"); });
     shortcut(QKeySequence("Ctrl+M"), [this] { showMinimized(); });
@@ -77,7 +77,7 @@ Window::Window()
     files.setMaxThreadCount(1);
     tagger.setMaxThreadCount(1);
     tagger.setThreadPriority(QThread::LowPriority);
-    for (auto button : {&onlyPapers, &onlyTypst}) {
+    for (auto button : {&onlyPapers, &onlyTypst, &onlyOutline}) {
         button->setCheckable(true);
         button->setFocusPolicy(Qt::NoFocus);
         button->setAutoDefault(false);
@@ -97,6 +97,16 @@ Window::Window()
     }
     onlyPapers.setToolTip("Filter by likely research papers");
     onlyTypst.setToolTip("Filter by PDFs compiled with Typst");
+    onlyOutline.setToolTip("Filter by PDFs with chapters · Ctrl+T opens the selected outline");
+    dictionary.installEventFilter(this);
+    dictionary.word.installEventFilter(this);
+    dictionary.result.installEventFilter(this);
+    connect(&dictionary.word, &QLineEdit::returnPressed, this, [this] { define(dictionary.word.text()); });
+    connect(&dictionary.word, &QLineEdit::textEdited, this, [this] {
+        ++lookupID;
+        dictionary.result.hide();
+        dictionary.arrange();
+    });
     input.installEventFilter(this);
     connect(&input, &QLineEdit::textChanged, this, [this] {
         if (picker()) filter();
@@ -112,12 +122,15 @@ Window::Window()
     load();
     list(Library);
     connect(&refresh, &QTimer::timeout, this, [this] {
-        if (mode == Library && isActiveWindow() && !scanning && input.text().isEmpty()) load();
+        if (mode == Library && dictionary.isHidden() && isActiveWindow() && !scanning &&
+            input.text().isEmpty())
+            load();
     });
     refresh.start(120000);
 }
 Window::~Window() {
     save();
+    ++lookupID;
     ++generation;
     ++query;
     ++index;
@@ -209,7 +222,7 @@ void Window::tagBooks(unsigned id, TagIndex tags) {
             QMetaObject::invokeMethod(this, [this, id, batch = std::move(batch), done] {
                 if (index != id) return;
                 for (auto [row, labels] : batch)
-                    books[row].tags = labels;
+                    books[row].details = labels;
                 tagging = !done;
                 if (mode == Library && filterTags)
                     filter(true);
@@ -226,21 +239,24 @@ void Window::notice(QString text, int duration) {
     update();
 }
 
-void Window::open(QString file, QString secret) {
+void Window::open(QString file, QString secret, bool showOutline) {
     if (file.startsWith("~/")) file.replace(0, 1, QDir::homePath());
     file = QFileInfo(file).absoluteFilePath();
     if (opening) {
         queuedFile = file;
+        queuedOutline = showOutline;
         return;
     }
     if (!QFileInfo(file).isFile()) {
         notice("File unavailable · " + file);
         return;
     }
+    closeDictionary();
     save();
     resetHints();
     opening = true;
     pendingPath = file;
+    pendingOutline = showOutline;
     ++renderID;
     ++query;
     ++selectID;
@@ -261,12 +277,13 @@ void Window::open(QString file, QString secret) {
             opening = false;
             if (!queuedFile.isEmpty()) {
                 auto next = queuedFile;
+                const bool outline = queuedOutline;
                 queuedFile.clear();
                 if (!error.isEmpty()) {
-                    open(next);
+                    open(next, {}, outline);
                     return;
                 }
-                QTimer::singleShot(0, this, [this, next] { open(next); });
+                QTimer::singleShot(0, this, [this, next, outline] { open(next, {}, outline); });
             }
             if (locked) {
                 prompt(Password);
@@ -308,6 +325,7 @@ void Window::open(QString file, QString secret) {
             history.endGroup();
             message.clear();
             normal();
+            if (pendingOutline) list(Contents);
             renderer.start([this, id] {
                 if (id != generation || !pdf) return;
                 auto items = pdf->chapters();
@@ -323,35 +341,82 @@ void Window::open(QString file, QString secret) {
     });
 }
 
+DictionaryPanel::DictionaryPanel(QWidget *parent) : QWidget(parent) {
+    hide();
+    auto f = readerFont();
+    f.setPixelSize(16);
+    word.setFont(f);
+    word.setFrame(false);
+    word.setPlaceholderText("Look up a word…");
+    word.setAccessibleName("Dictionary word");
+    word.setAttribute(Qt::WA_MacShowFocusRect, false);
+    f.setPixelSize(14);
+    result.setFont(f);
+    result.setReadOnly(true);
+    result.setAccessibleName("Definition");
+    result.setFrameShape(QFrame::NoFrame);
+    result.setAttribute(Qt::WA_MacShowFocusRect, false);
+    result.hide();
+}
+
+void DictionaryPanel::arrange() {
+    const int w = qMin(560, width() - 64);
+    const int h = qMin(340, height() - 64);
+    box = QRect((width() - w) / 2, (height() - h) / 3, w, 48);
+    word.setGeometry(box.adjusted(50, 3, -16, -3));
+    if (!result.isHidden()) {
+        result.setFixedWidth(w - 28);
+        const int lines = qCeil(result.document()->size().height());
+        const int body = qBound(32, lines + 4, h - 68);
+        result.setGeometry(box.x() + 14, box.y() + 56, w - 28, body);
+        box.setHeight(body + 68);
+    }
+    update();
+}
+
+void Window::closeDictionary() {
+    if (dictionary.isHidden()) return;
+    ++lookupID;
+    dictionary.hide();
+    dictionary.word.clear();
+    dictionary.result.clear();
+    if (mode == Reading)
+        setFocus();
+    else
+        input.setFocus();
+}
+
 void Window::define(QString word) {
-    if (word.trimmed().isEmpty()) {
-        prompt(Define);
+    if (opening) return;
+    const auto id = ++lookupID;
+    dragging = false;
+    unsetCursor();
+    word = word.simplified();
+    dictionary.setGeometry(rect());
+    dictionary.word.setText(word);
+    dictionary.result.setVisible(!word.isEmpty());
+    dictionary.show();
+    if (word.isEmpty()) {
+        dictionary.word.setFocus();
+        dictionary.arrange();
         return;
     }
-    auto dict = prefs.dictionary;
+    dictionary.result.setPlainText("Looking up…");
+    dictionary.result.setFocus();
+    dictionary.word.deselect();
+    dictionary.word.setCursorPosition(0);
+    dictionary.arrange();
     files.start(
-        [this, word, dict] {
+        [this, id, word, dict = prefs.dictionary] {
+            if (id != lookupID) return;
             auto text = lookup(word, dict);
-            QMetaObject::invokeMethod(this, [this, word, text] {
-                auto dialog = new QDialog(this);
-                dialog->setAttribute(Qt::WA_DeleteOnClose);
-                dialog->setWindowTitle("Dictionary");
-                auto layout = new QVBoxLayout(dialog);
-                auto title = new QLabel(word, dialog);
-                title->setTextFormat(Qt::PlainText);
-                auto f = font();
-                f.setPointSize(20);
-                f.setBold(true);
-                title->setFont(f);
-                layout->addWidget(title);
-                auto body = new QTextEdit(dialog);
-                body->setReadOnly(true);
-                body->setPlainText(text.isEmpty() ? "No local definition found. Try a different form or "
-                                                    "configure a dictionary in config.toml."
-                                                  : text);
-                layout->addWidget(body);
-                dialog->resize(460, 310);
-                dialog->show();
+            QMetaObject::invokeMethod(this, [this, id, text] {
+                if (id != lookupID) return;
+                dictionary.result.setPlainText(text.isEmpty()
+                                                   ? "No local definition found. Try a different "
+                                                     "form or configure a dictionary in config.toml."
+                                                   : text);
+                dictionary.arrange();
             });
         },
         1);
@@ -390,23 +455,32 @@ void Window::theme() {
     auto edit = pal;
     edit.setColor(QPalette::Base, Qt::transparent);
     input.setPalette(edit);
+    dictionary.word.setPalette(edit);
+    auto body = pal;
+    body.setColor(QPalette::Base, bg);
+    dictionary.result.setPalette(body);
     const auto style =
         QString("QPushButton {color:%1; border:1px solid %2; background:%3; border-radius:6px;}"
                 "QPushButton:hover {border-color:%1;}"
                 "QPushButton:checked {color:white; background:#861236; border-color:#b21541;}")
             .arg(fg.name(), dark ? "#484848" : "#d6cfd0", bg.name());
-    onlyPapers.setStyleSheet(style);
-    onlyTypst.setStyleSheet(style);
+    for (auto button : {&onlyPapers, &onlyTypst, &onlyOutline})
+        button->setStyleSheet(style);
     lights();
     update();
 }
 void Window::arrange() {
-    onlyPapers.setVisible(mode == Library);
-    onlyTypst.setVisible(mode == Library);
+    for (auto button : {&onlyPapers, &onlyTypst, &onlyOutline})
+        button->setVisible(mode == Library);
     if (mode == Library) {
-        const int right = width() - pickerInset - 11;
-        onlyTypst.setGeometry(right - 68, 114, 68, 26);
-        onlyPapers.setGeometry(onlyTypst.x() - 74, 114, 68, 26);
+        const bool narrow = width() < 620;
+        const int w = narrow ? 56 : 68;
+        int right = width() - pickerInset - 11;
+        for (auto button : {&onlyOutline, &onlyTypst, &onlyPapers}) {
+            const int length = button == &onlyOutline ? w + 14 : w;
+            button->setGeometry(right - length, 114, length, 26);
+            right -= length + (narrow ? 4 : 6);
+        }
         input.setGeometry(pickerInset + 46, 104, onlyPapers.x() - pickerInset - 55, 46);
     } else if (navigator()) {
         const auto box = navigatorBox();
@@ -415,7 +489,7 @@ void Window::arrange() {
         input.setGeometry(promptBox().adjusted(34, 3, -16, -3));
     if (mode != Reading) {
         auto f = font();
-        f.setPixelSize(mode == Library ? 17 : 15);
+        f.setPixelSize(mode == Library && width() >= 620 ? 17 : 15);
         input.setFont(f);
     }
     first = qMax(0, qMin(first, selected));
@@ -423,6 +497,7 @@ void Window::arrange() {
     update();
 }
 void Window::resizeEvent(QResizeEvent *) {
+    dictionary.setGeometry(rect());
     arrange();
     if (!libraryVisible()) renderDelay.start(35);
 }
@@ -439,7 +514,8 @@ void Window::help() {
     };
     line("Esc", "Dismiss a panel or return to the PDF picker");
     line("o   t   M", "Library, chapters, marks");
-    line("#paper   #typst", "Filter the library by one tag or both");
+    line("#paper #typst #outline #locked", "Combine tags to filter the library");
+    line("Ctrl-t   Ctrl-i   Ctrl-d", "Picker · chapters, theme, dictionary");
     line("Ctrl-g", "Show file, page and zoom briefly");
     line("↑ ↓   Ctrl-n/p   ↵", "Choose a result and open it");
     line("j k   h l", "Scroll vertically or horizontally");
@@ -453,8 +529,8 @@ void Window::help() {
     line("/   n N   Esc", "Search, next, previous, picker");
     line("s   S", "Fit page width or show the whole page");
     line("+ −   zz", "Zoom in or out, center vertically");
-    line("y   D", "Copy selection or look up word");
-    line("d   F   :lights", "Dark mode, fullscreen, window buttons");
+    line("y   d / D", "Copy selection or toggle dictionary");
+    line("i / I   F   :lights", "Switch theme, fullscreen, window buttons");
     line(":config   :reload", "Edit or reload preferences");
     line(":open path   :rescan", "Open a file or refresh library");
     line("?   q", "Help or quit");

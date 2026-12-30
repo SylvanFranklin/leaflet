@@ -2,6 +2,7 @@
 #include "metadata.h"
 #include <QTest>
 #include <QPdfWriter>
+#include <mupdf/pdf.h>
 #include <stdexcept>
 #ifdef Q_OS_MACOS
 bool checkLights(QWidget *widget, bool visible);
@@ -68,8 +69,33 @@ static void linkedPdf(const QString &file) {
         "<< /Type /Annot /Subtype /Link /Rect [60 500 180 560] /Dest [4 0 R /Fit] >>",
         "<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 2 >>",
         "<< /Title (Field notes) /Parent 6 0 R /Dest [3 0 R /Fit] /First 8 0 R /Last 8 0 R /Count 1 >>",
-        "<< /Title (References) /Parent 7 0 R /Dest [4 0 R /Fit] >>"};
-    writePdf(file, objects);
+        "<< /Title (References) /Parent 7 0 R /Dest [4 0 R /Fit] >>",
+        "<< /Creator (Typst 0.15.1) /arXivID (2301.01234v2) >>"};
+    writePdf(file, objects, " /Info 9 0 R");
+}
+
+// Create a password-protected copy with an outline for the picker and unlock flow.
+static void lockedPdf(const QString &source, const QString &target) {
+    auto *ctx = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
+    CHECK(ctx);
+    auto options = pdf_default_write_options;
+    options.do_encrypt = PDF_ENCRYPT_AES_256;
+    qstrncpy(options.upwd_utf8, "trees", sizeof(options.upwd_utf8));
+    qstrncpy(options.opwd_utf8, "woods", sizeof(options.opwd_utf8));
+    auto input = source.toUtf8(), output = target.toUtf8();
+    pdf_document *doc = nullptr;
+    fz_var(doc);
+    fz_try(ctx) {
+        doc = pdf_open_document(ctx, input.constData());
+        pdf_save_document(ctx, doc, output.constData(), &options);
+    }
+    fz_always(ctx) {
+        pdf_drop_document(ctx, doc);
+    }
+    fz_catch(ctx) {
+        qFatal("Cannot create test PDF: %s", fz_caught_message(ctx));
+    }
+    fz_drop_context(ctx);
 }
 
 static void taggedPdf(const QString &file, const QByteArray &info, const QByteArray &properties = {}) {
@@ -89,7 +115,7 @@ static void taggedPdf(const QString &file, const QByteArray &info, const QByteAr
 
 class Smoke {
     static void libraryTags(const QString &root) {
-        const auto base = root + "/Shelf";
+        const auto base = QDir(root).canonicalPath() + "/Shelf";
         const auto cache = root + "/tag-cache";
         const auto field = base + "/Journal/Field study of ancient oaks.pdf";
         taggedPdf(field, "/Creator (Typst 0.15.1)",
@@ -106,20 +132,30 @@ class Smoke {
         taggedPdf(base + "/papers/1997-canopy.pdf", "/Creator (TeX)");
         taggedPdf(base + "/papers/Reading list.pdf", "/Creator (TeX)");
         taggedPdf(base + "/node_modules/Skipped.pdf", "/Creator (Typst)");
+        const auto nested = base + "/Nested field notes.pdf";
+        linkedPdf(nested);
+        lockedPdf(nested, base + "/Private field notes.pdf");
+        writePdf(
+            base + "/Website.pdf",
+            {"<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 540 720] /Resources << >> >>",
+             "<< /Type /Outlines /First 5 0 R /Last 6 0 R /Count 2 >>",
+             "<< /Title (Website) /Parent 4 0 R /Next 6 0 R /A << /S /URI /URI (https://example.org) >> >>",
+             "<< /Title ( ) /Parent 4 0 R /Prev 5 0 R /Dest [3 0 R /Fit] >>"});
         put(root + "/leaflet/config.toml", ("[library]\nraymarch=false\npaths=['" + base +
                                             "']\n[collections]\njournal='" + base + "/Journal'")
                                                .toUtf8());
         auto settings = Settings::load(root);
         auto books = scan(settings);
-        CHECK(books.size() == 7);
+        CHECK(books.size() == 10);
         auto lookupTags = [&](QString name) {
             for (const auto &book : std::as_const(books))
-                if (book.name == name) return book.tags;
+                if (book.name == name) return book.details.tags;
             return -1;
         };
         auto apply = [&](const TagIndex::Batch &changes, bool) {
             for (auto [index, tags] : changes)
-                books[index].tags = tags;
+                books[index].details = tags;
         };
         TagIndex index(books, cache);
         CHECK(index.pending());
@@ -131,20 +167,32 @@ class Smoke {
         CHECK(lookupTags("A manual for Typst") == 0);
         CHECK(lookupTags("Forest dynamics") == (Book::Paper | Book::Typst));
         CHECK(lookupTags("1997-canopy") == Book::Paper && lookupTags("Reading list") == 0);
+        CHECK(lookupTags("Nested field notes") == (Book::Paper | Book::Typst | Book::Outline));
+        CHECK(lookupTags("Private field notes") == Book::Locked);
+        CHECK(lookupTags("Website") == 0);
         books = scan(settings);
         TagIndex warm(books, cache);
         CHECK(!warm.pending() && lookupTags("Notes on leaf shape") == Book::Typst);
+        for (const auto &book : std::as_const(books)) {
+            if (book.path == nested) CHECK(book.details.chapters == 2 && book.details.pages == 2);
+            if (book.details.tags & Book::Locked) CHECK(!book.details.pages && !book.details.chapters);
+            if (book.name == "Website") CHECK(!book.details.chapters && book.details.pages == 1);
+        }
         Window w;
         w.setAttribute(Qt::WA_ShowWithoutActivating);
-        w.resize(1050, 760);
+        w.resize(1050, 820);
         w.show();
-        WAIT(!w.scanning && !w.tagging && w.matches.size() == 7);
-        CHECK(w.onlyPapers.isVisible() && w.onlyTypst.isVisible());
+        WAIT(!w.scanning && !w.tagging && w.matches.size() == 10);
+        CHECK(w.onlyPapers.isVisible() && w.onlyTypst.isVisible() && w.onlyOutline.isVisible());
         w.grab().save("library-tags.png");
         QTest::mouseClick(&w.onlyPapers, Qt::LeftButton);
-        CHECK(w.matches.size() == 4 && w.onlyPapers.isChecked());
+        CHECK(w.matches.size() == 5 && w.onlyPapers.isChecked());
         QTest::mouseClick(&w.onlyTypst, Qt::LeftButton);
-        CHECK(w.matches.size() == 2 && w.onlyTypst.isChecked());
+        CHECK(w.matches.size() == 3 && w.onlyTypst.isChecked());
+        QTest::mouseClick(&w.onlyOutline, Qt::LeftButton);
+        CHECK(w.matches.size() == 1 && w.onlyOutline.isChecked() && w.books[w.matches[0]].path == nested);
+        QTest::mouseClick(&w.onlyOutline, Qt::LeftButton);
+        CHECK(w.matches.size() == 3 && !w.onlyOutline.isChecked());
         QTest::keyClicks(&w.input, "oak");
         CHECK(w.matches.size() == 1 && w.books[w.matches[0]].name.contains("oaks"));
         w.input.setText("#PAPER @journal #Typst fld");
@@ -152,7 +200,7 @@ class Smoke {
         QTest::mouseClick(&w.onlyPapers, Qt::LeftButton);
         CHECK(!w.onlyPapers.isChecked() && !w.input.text().contains("#paper", Qt::CaseInsensitive));
         w.input.setText("#typst");
-        CHECK(w.matches.size() == 3);
+        CHECK(w.matches.size() == 4);
         QTest::keyClick(&w.input, Qt::Key_Down);
         const auto choice = w.books[w.matches[w.selected]].path;
         w.input.setCursorPosition(2);
@@ -164,20 +212,99 @@ class Smoke {
         CHECK(w.input.width() >= 200 && w.input.geometry().right() < w.onlyPapers.x());
         w.grab().save("small-tags.png");
         QTest::keyClick(&w.input, Qt::Key_Escape);
-        CHECK(!w.onlyTypst.isChecked() && w.matches.size() == 7);
+        CHECK(!w.onlyTypst.isChecked() && w.matches.size() == 10);
+        w.input.setText("#OutLine #typst notes");
+        CHECK(w.matches.size() == 1 && w.onlyOutline.isChecked());
+        w.grab().save("outline-picker.png");
+        QTest::keyClick(&w.input, Qt::Key_T, Qt::ControlModifier);
+        WAIT(w.mode == Window::Contents && w.chapters.size() == 2 && w.framePage == 1);
+        CHECK(w.path == nested && !w.onlyOutline.isVisible() && w.chapters.last().depth == 1);
+        QTest::keyClicks(&w.input, "ref");
+        QTest::keyClick(&w.input, Qt::Key_Return);
+        WAIT(w.mode == Window::Reading && w.framePage == 2);
+        QTest::keyClick(&w, Qt::Key_Escape);
+        w.input.setText("#locked");
+        CHECK(w.matches.size() == 1 && w.books[w.matches[0]].details.tags == Book::Locked);
+        QTest::keyClick(&w.input, Qt::Key_T, Qt::ControlModifier);
+        WAIT(w.mode == Window::Password && w.input.echoMode() == QLineEdit::Password);
+        QTest::keyClicks(&w.input, "trees");
+        QTest::keyClick(&w.input, Qt::Key_Return);
+        WAIT(w.mode == Window::Contents && w.chapters.size() == 2 && w.framePage == 1);
+        CHECK(w.input.echoMode() == QLineEdit::Normal && w.input.text().isEmpty());
+        QTest::keyClick(&w.input, Qt::Key_Escape);
+        QTest::keyClick(&w, Qt::Key_Escape);
+        CHECK(w.mode == Window::Library);
         taggedPdf(field, "/Producer (Another editor)");
         books = scan(settings);
         TagIndex changed(books, cache);
         CHECK(changed.pending());
         changed.run([] { return false; }, apply);
         CHECK(lookupTags("Field study of ancient oaks") == 0);
-        w.input.setText("#typst #paper");
+        w.input.setText("#typst #paper forest");
         w.load();
         WAIT(!w.scanning && !w.tagging);
-        CHECK(w.input.text() == "#typst #paper" && w.matches.size() == 1);
+        CHECK(w.input.text() == "#typst #paper forest" && w.matches.size() == 1);
         QTest::keyClick(&w.input, Qt::Key_Return);
-        WAIT(w.framePage == 1);
-        CHECK(!w.onlyPapers.isVisible() && !w.onlyTypst.isVisible());
+        WAIT(w.mode == Window::Reading && w.framePage == 1);
+        CHECK(!w.onlyPapers.isVisible() && !w.onlyTypst.isVisible() && !w.onlyOutline.isVisible());
+    }
+    static void dictionary(Window &w, const QString &glossary) {
+        auto &panel = w.dictionary;
+        const auto page = w.grab().toImage();
+        const auto frame = w.frame.cacheKey();
+        w.prefs.dictionary = glossary;
+        w.selection.text = "maple";
+        QTest::keyClicks(&w, "D");
+        WAIT(panel.isVisible() && panel.result.toPlainText() == "a tree");
+        CHECK(w.focusWidget() == &panel.result);
+        CHECK(panel.word.text() == "maple" && panel.box.contains(panel.result.geometry()));
+        CHECK(w.mode == Window::Reading && w.frame.cacheKey() == frame);
+        QTest::keyClicks(w.focusWidget(), "d");
+        CHECK(panel.isHidden() && w.grab().toImage() == page && w.focusWidget() == &w);
+        // Closing a pending lookup must also discard its queued result.
+        w.action("D");
+        w.action("D");
+        w.files.waitForDone();
+        QCoreApplication::processEvents();
+        CHECK(panel.isHidden() && panel.result.toPlainText().isEmpty());
+        w.selection = {};
+        QTest::keyClicks(&w, "d");
+        CHECK(panel.isVisible() && panel.word.isVisible() && panel.result.isHidden());
+        CHECK(w.focusWidget() == &panel.word);
+        QTest::keyClicks(w.focusWidget(), "dogwood");
+        QTest::keyClick(w.focusWidget(), Qt::Key_Return);
+        WAIT(panel.result.toPlainText().startsWith("A tree or shrub"));
+        CHECK(w.focusWidget() == &panel.result);
+        CHECK(panel.box.contains(panel.result.geometry()) && w.rect().contains(panel.box));
+        w.grab().save("dictionary.png");
+        QTest::keyClick(w.focusWidget(), Qt::Key_Return);
+        CHECK(w.focusWidget() == &panel.word);
+        CHECK(panel.word.selectedText() == "dogwood");
+        QTest::keyClicks(&panel.word, "maple");
+        QTest::keyClick(&panel.word, Qt::Key_Return);
+        WAIT(panel.result.toPlainText() == "a tree");
+        QTest::keyClick(&panel.result, Qt::Key_Escape);
+        CHECK(panel.isHidden() && w.mode == Window::Reading && w.grab().toImage() == page);
+        QTest::keyClicks(&w, "D");
+        QTest::keyClicks(&panel.word, "D");
+        CHECK(panel.isHidden());
+        w.action(":define maple");
+        WAIT(panel.result.toPlainText() == "a tree");
+        QTest::mouseClick(&panel, Qt::LeftButton, Qt::NoModifier, QPoint(8, 12));
+        CHECK(panel.isHidden() && w.mode == Window::Reading && w.grab().toImage() == page);
+        w.action(":define forest");
+        WAIT(panel.result.verticalScrollBar()->maximum() > 0);
+        auto size = w.size();
+        w.resize(w.minimumSize());
+        CHECK(w.rect().contains(panel.box) && panel.box.contains(panel.result.geometry()));
+        const auto y = w.r.y;
+        QTest::keyClicks(w.focusWidget(), "j");
+        CHECK(panel.result.verticalScrollBar()->value() > 0 && w.r.y == y);
+        QTest::keyClicks(w.focusWidget(), "k");
+        CHECK(panel.result.verticalScrollBar()->value() == 0);
+        QTest::keyClicks(w.focusWidget(), "D");
+        CHECK(panel.isHidden() && w.mode == Window::Reading);
+        w.resize(size);
     }
     static void panels(Window &w) {
         WAIT(w.chaptersReady);
@@ -231,7 +358,7 @@ class Smoke {
         QTest::mouseClick(&w, Qt::LeftButton, Qt::NoModifier,
                           w.navigatorBox().topLeft() + QPoint(20, Window::navigatorHeader + 10));
         WAIT(w.mode == Window::Reading && w.framePage == 1);
-        QTest::keyClicks(&w, "d");
+        QTest::keyClicks(&w, "I");
         WAIT(w.frameDark);
         w.grab().save("seamless-dark.png");
         QTest::keyClicks(&w, "t");
@@ -248,7 +375,7 @@ class Smoke {
         CHECK(w.mode == Window::Reading && w.r.page == 1);
         w.resize(960, 760);
         WAIT(w.r.width == 960 && w.r.height == 760);
-        QTest::keyClicks(&w, "d");
+        QTest::keyClicks(&w, "i");
         WAIT(!w.frameDark);
         w.chapters.clear();
     }
@@ -274,7 +401,10 @@ class Smoke {
         auto books = scan(settings);
         CHECK(books.size() == 3);
         CHECK(ranked(QByteArray("first\0forest\0", 13), 2, "FoR") == QVector<int>{1});
-        put(root + "/dict.tsv", "maple\ta tree\n");
+        put(root + "/dict.tsv",
+            "maple\ta tree\ndogwood\tA tree or shrub of the genus Cornus. Most species have opposite leaves "
+            "with curved veins that run toward the tip.\nforest\t" +
+                QByteArray("Trees, shrubs and other vegetation. ").repeated(100) + "\n");
         CHECK(lookup("Maple", root + "/dict.tsv") == "a tree");
         if (qEnvironmentVariableIsSet("LEAFLET_TEST_DICTIONARY")) {
             CHECK(!lookup("maple", {}).isEmpty());
@@ -311,8 +441,8 @@ class Smoke {
             CHECK(QFontInfo(w.font()).fixedPitch());
             CHECK(QFontInfo(w.input.font()).fixedPitch());
             w.resize(1600, 800);
-            CHECK(w.input.width() > 1300 && w.input.geometry().right() < w.onlyPapers.x());
-            CHECK(w.onlyTypst.geometry().right() == w.width() - Window::pickerInset - 12);
+            CHECK(w.input.width() > 1200 && w.input.geometry().right() < w.onlyPapers.x());
+            CHECK(w.onlyOutline.geometry().right() == w.width() - Window::pickerInset - 12);
             auto dashboard = w.grab();
             auto pixels = dashboard.toImage();
             CHECK(pixels.pixelColor(1, 1) == Qt::black);
@@ -322,10 +452,16 @@ class Smoke {
                 CHECK(pixels.pixelColor(qRound(x * ratio), qRound(215 * ratio)) == QColor("#680d2a"));
             dashboard.save("dashboard.png");
             w.resize(960, 760);
-            CHECK(w.input.width() > 700 && w.input.geometry().right() < w.onlyPapers.x());
+            CHECK(w.input.width() > 600 && w.input.geometry().right() < w.onlyPapers.x());
             w.prefs.collections["notes"] = QFileInfo(base + "/sub").canonicalFilePath();
             w.input.setText("@notes dis");
             CHECK(w.matches.size() == 1);
+            QTest::keyClick(&w.input, Qt::Key_D, Qt::ControlModifier);
+            CHECK(w.dictionary.isVisible() && w.prefs.dark);
+            QTest::keyClick(&w.dictionary.word, Qt::Key_Escape);
+            CHECK(w.dictionary.isHidden() && w.input.text() == "@notes dis" && w.matches.size() == 1);
+            QTest::keyClick(&w.input, Qt::Key_I, Qt::ControlModifier);
+            CHECK(!w.prefs.dark && w.input.text() == "@notes dis");
             w.input.clear();
             w.action(":set dark");
             CHECK(w.prefs.dark);
@@ -378,9 +514,10 @@ class Smoke {
                 qFatal("Missing search result");
             }
             CHECK(w.r.y > 0);
-            w.action("d");
+            w.action("I");
             WAIT(w.frameDark);
             w.grab().save("dark.png");
+            dictionary(w, root + "/dict.tsv");
             for (int i = 0; i < 32; i++) {
                 w.action("G");
                 w.action("gg");

@@ -24,9 +24,10 @@ void Window::drawPicker(QPainter &p) {
     label(p, {x + 66, 30, w - 200, 58}, "Leaflet");
     type(p, 13, muted);
     label(p, {x + w - 220, 30, 220, 58},
-          scanning  ? "Updating library…"
-          : tagging ? "Reading tags…"
-                    : QString("%1 PDFs").arg(books.size()),
+          scanning            ? "Updating library…"
+          : tagging           ? "Reading tags…"
+          : books.size() == 1 ? "1 PDF"
+                              : QString("%1 PDFs").arg(books.size()),
           Qt::AlignRight);
     p.setPen(QPen(rule, 1));
     p.setBrush(palette().base());
@@ -38,6 +39,7 @@ void Window::drawPicker(QPainter &p) {
     type(p, 11, muted, QFont::DemiBold);
     label(p, {x + 12, 155, w - 130, 32},
           input.text().isEmpty() || prompting() ? "RECENTLY MODIFIED"
+          : matches.size() == 1                 ? "1 MATCH"
                                                 : QString("%1 MATCHES").arg(matches.size()));
     if (!matches.isEmpty())
         label(p, {x + w - 120, 155, 108, 32}, QString("%1 / %2").arg(selected + 1).arg(matches.size()),
@@ -70,33 +72,48 @@ void Window::drawPicker(QPainter &p) {
         icon.moveTo(x + 21, y + 32);
         icon.lineTo(x + 28, y + 32);
         p.drawPath(icon);
+        QStringList badges;
+        if (b.details.tags & Book::Paper) badges << "Paper";
+        if (b.details.tags & Book::Typst) badges << "Typst";
+        if (b.details.tags & Book::Outline) badges << QString("Outline %1").arg(b.details.chapters);
+        if (b.details.tags & Book::Locked) badges << "Locked";
+        type(p, 11, fg, QFont::Medium);
+        const auto small = p.fontMetrics();
+        int span = 0;
+        for (const auto &name : std::as_const(badges))
+            span += small.horizontalAdvance(name) + 22;
+        // On narrow tiles move the badges down so the filename stays readable.
+        const int content = w - 175;
+        const bool below = content - span < 150;
+        const int available = below ? content : content - span;
         type(p, 15, active ? accent : fg, QFont::DemiBold);
-        const int badgeCount = bool(b.tags & Book::Paper) + bool(b.tags & Book::Typst);
-        const int available = w - 175 - 56 * badgeCount;
         auto title = p.fontMetrics().elidedText(item.title, Qt::ElideRight, available);
         p.drawText(QRect(x + 50, y + 6, available, 22), Qt::AlignVCenter | Qt::AlignLeft, title);
-        if (badgeCount) {
-            int left = x + 60 + p.fontMetrics().horizontalAdvance(title);
-            auto badge = [&](const QString &name, bool paper) {
-                QRect box(left, y + 8, 49, 18);
-                QColor edge = dark ? (paper ? "#cd4068" : "#555555") : (paper ? "#b21541" : "#b9adae");
-                if (active && dark) edge = QColor(255, 255, 255, 125);
-                p.setPen(QPen(edge, 1));
-                p.setBrush(Qt::NoBrush);
-                p.drawRoundedRect(box, 4, 4);
-                type(p, 11, paper ? accent : fg, QFont::Medium);
-                label(p, box, name, Qt::AlignHCenter);
-                left += 56;
-            };
-            if (b.tags & Book::Paper) badge("Paper", true);
-            if (b.tags & Book::Typst) badge("Typst", false);
+        int left = below ? x + 50 : x + 59 + p.fontMetrics().horizontalAdvance(title);
+        for (const auto &name : std::as_const(badges)) {
+            const bool paper = name == "Paper";
+            QRect box(left, y + (below ? 28 : 8), small.horizontalAdvance(name) + 14, 18);
+            QColor edge = dark ? (paper ? "#cd4068" : "#666666") : (paper ? "#b21541" : "#b9adae");
+            if (active && dark) edge = QColor(255, 255, 255, 125);
+            p.setPen(QPen(edge, 1));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(box, 4, 4);
+            type(p, 11, paper ? accent : fg, QFont::Medium);
+            label(p, box, name, Qt::AlignHCenter);
+            left += box.width() + 8;
         }
         type(p, 12, muted);
         QString parent = QFileInfo(b.path).absolutePath();
         if (parent.startsWith(QDir::homePath() + "/") || parent == QDir::homePath())
             parent.replace(0, QDir::homePath().size(), "~");
-        label(p, {x + 50, y + 27, w - 175, 20}, parent, Qt::AlignLeft, Qt::ElideLeft);
-        label(p, {x + w - 119, y, 101, 54},
+        const int offset = below ? span : 0;
+        if (content - offset > 44)
+            label(p, {x + 50 + offset, y + 27, content - offset, 20}, parent, Qt::AlignLeft, Qt::ElideLeft);
+        const int count = b.details.pages;
+        if (count > 0)
+            label(p, {x + w - 119, y + 6, 101, 22}, count == 1 ? "1 page" : QString("%1 pages").arg(count),
+                  Qt::AlignRight);
+        label(p, {x + w - 119, y + (count ? 27 : 17), 101, 20},
               QLocale().formattedDataSize(b.bytes, 1, QLocale::DataSizeSIFormat), Qt::AlignRight);
     }
     if (matches.isEmpty()) {
@@ -113,9 +130,15 @@ void Window::drawPicker(QPainter &p) {
     p.drawLine(x, height() - 51, x + w, height() - 51);
     type(p, 13, muted);
     auto status = opening ? "Opening " + QFileInfo(pendingPath).fileName() + "…" : message;
-    if (status.isEmpty())
-        status = w < 530 ? "↑ ↓ Move    ↵ Open    : Command    ? Help"
-                         : "↑ ↓   Move       ↵   Open       :   Command       ?   Help";
+    if (status.isEmpty()) {
+        const bool outline = selected < matches.size() && books[matches[selected]].details.chapters;
+        status = outline
+                     ? "↑ ↓   Move       ↵   Open       Ctrl+T   Chapters       :   Command       ?   Help"
+                     : "↑ ↓   Move       ↵   Open       :   Command       ?   Help";
+        if (p.fontMetrics().horizontalAdvance(status) > w - 12)
+            status = outline ? "↑ ↓ Move    ↵ Open    Ctrl+T Chapters    ? Help"
+                             : "↑ ↓ Move    ↵ Open    : Command    ? Help";
+    }
     label(p, {x + 6, height() - 49, w - 12, 48}, status);
 }
 
@@ -179,11 +202,21 @@ void Window::drawPrompt(QPainter &p) {
     const auto box = promptBox();
     if (!libraryVisible()) panel(p, box, palette());
     type(p, 15, palette().windowText().color(), QFont::DemiBold);
-    label(p, {box.x() + 15, box.y(), 18, box.height()},
-          mode == Command  ? ":"
-          : mode == Search ? "/"
-          : mode == Define ? "D"
-                           : "*");
+    label(p, {box.x() + 15, box.y(), 18, box.height()}, mode == Command ? ":" : mode == Search ? "/" : "*");
+}
+
+void DictionaryPanel::paintEvent(QPaintEvent *) {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    panel(p, box, palette());
+    auto fg = palette().windowText().color();
+    type(p, 15, fg, QFont::DemiBold);
+    label(p, {box.x() + 17, box.y(), 32, 48}, "Aa");
+    if (!result.isHidden()) {
+        fg.setAlpha(56);
+        p.setPen(fg);
+        p.drawLine(box.left() + 1, box.y() + 47, box.right(), box.y() + 47);
+    }
 }
 
 void Window::drawPage(QPainter &p) {

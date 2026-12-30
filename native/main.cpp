@@ -43,14 +43,14 @@ int main(int argc, char **argv) {
             tags.run([] { return false; },
                      [&](const TagIndex::Batch &batch, bool) {
                          for (auto [row, labels] : batch)
-                             books[row].tags = labels;
+                             books[row].details = labels;
                      });
         }
         for (const auto &book : std::as_const(books)) {
             if (withTags) {
                 QStringList names;
-                if (book.tags & Book::Paper) names << "#paper";
-                if (book.tags & Book::Typst) names << "#typst";
+                for (auto [flag, name] : Book::filters)
+                    if (book.details.tags & flag) names << name;
                 stream << names.join(' ') << '\t';
             }
             stream << book.path << "\n";

@@ -27,8 +27,8 @@ Escape from a PDF returns to the picker. In the picker it clears the filter or r
   [`ma` · `'a` · `Ctrl-o/i`], [Set or recall mark a. Jump back or forward.],
   [`/` · `n N` · Escape], [Search document text, visit hits or return to the picker.],
   [`f` · `p`], [Type a link label to follow or preview. Press Return to jump from a preview or Escape to dismiss. Right-click an internal link to preview it.],
-  [`y` · `D` · `:define maple`], [Drag to select, double-click a word, copy it or look it up. With no selection, D prompts for a word.],
-  [`d` · `F` · `:lights`], [Toggle dark rendering, fullscreen or the three macOS window buttons. The native macOS window stays resizable with its title hidden.],
+  [`y` · `d` / `D` · `:define maple`], [Drag or double-click to select. Copy with `y`. Press `D` to look up the selection or type a word. Press Return to edit a lookup, `D` or Escape to dismiss it.],
+  [`i` / `I` · `F` · `:lights`], [Switch theme, toggle fullscreen or show the three macOS window buttons. The native window stays resizable with its title hidden.],
   [`?` · `:open path` · `q`], [Show shortcuts, open a path or quit.],
 )
 
@@ -64,15 +64,18 @@ Another program can maintain these lists without running inside Leaflet.
 Use `:rescan` or Ctrl-r in the dashboard to refresh. An active idle dashboard
 checks every two minutes. Use `--list` for paths or `--list-tags` for tags and paths.
 
-Click the filters or type `#paper` and `#typst` in any order with a filename
-or collection. For example, `@papers #typst #paper sky` requires both tags.
+Click the filters or combine tags with a filename or collection.
+Try `@papers #typst #paper #outline sky`. *Outline* counts jump targets,
+including nested sections. Press Ctrl-t to open the selected PDF with its chapters
+visible. *Locked* means the file needs a password. Type `#locked` to find those files.
+Ctrl-i switches theme and Ctrl-d opens the dictionary while you’re in the picker.
 *Typst* requires an explicit creator or producer field in PDF properties or XMP.
 *Paper* is an estimate based on scholarly identifiers, publication metadata,
 the saved download source or a research outline. A multi-page file of up to 100
 pages filed as `papers/YYYY-title.pdf` also qualifies. Sparse metadata can
-leave a paper untagged. Leaflet reads the tags locally in the background.
-It caches only the labels and a fingerprint of the path, size and modification
-time. It never edits a PDF.
+leave a paper untagged. Leaflet reads metadata locally in the background and
+caches tags, page and outline counts, and a fingerprint of the path, size and
+modification time. PDFs stay untouched.
 
 Dictionary lookup checks the optional `reader.dictionary` glossary first
 (one word, a tab, then the definition per line). It then uses macOS Dictionary

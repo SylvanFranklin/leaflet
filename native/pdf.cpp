@@ -62,6 +62,10 @@ Pdf::Entry &Pdf::load(int page, bool text) {
 }
 
 QVector<Chapter> Pdf::chapters() {
+    return readChapters(ctx, doc, count);
+}
+
+QVector<Chapter> readChapters(fz_context *ctx, fz_document *doc, int count) {
     QVector<Chapter> out;
     fz_outline *root = nullptr;
     fz_var(root);
@@ -75,8 +79,10 @@ QVector<Chapter> Pdf::chapters() {
     if (root) stack.append({root, 0});
     while (!stack.isEmpty() && out.size() < 100000) {
         auto [node, depth] = stack.takeLast();
-        if (node->title && node->page.page >= 0 && node->page.page < count)
-            out.append({QString::fromUtf8(node->title), node->page.page + 1, depth});
+        if (node->title && node->page.page >= 0 && node->page.page < count) {
+            auto title = QString::fromUtf8(node->title).simplified();
+            if (!title.isEmpty()) out.append({title, node->page.page + 1, depth});
+        }
         if (node->next) stack.append({node->next, depth});
         if (node->down) stack.append({node->down, depth + 1});
     }

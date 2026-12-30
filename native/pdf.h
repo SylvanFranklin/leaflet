@@ -9,6 +9,9 @@ struct Chapter {
     int page;
     int depth = 0;
 };
+// Both the picker and the reader use exactly these navigable destinations.
+QVector<Chapter> readChapters(fz_context *ctx, fz_document *doc, int count);
+
 struct Link {
     QRectF box;
     int page;

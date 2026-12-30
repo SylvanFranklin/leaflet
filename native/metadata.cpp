@@ -1,4 +1,5 @@
 #include "metadata.h"
+#include "pdf.h"
 #include <mupdf/fitz.h>
 #include <mupdf/pdf.h>
 #ifdef Q_OS_MACOS
@@ -20,7 +21,8 @@ static QString downloadSource(const QString &) {
 namespace {
 // Read only selected metadata. A document is never rendered or searched for keywords.
 struct Metadata {
-    int pages = 0;
+    int pages = 0, chapters = 0;
+    bool locked = false;
     QByteArray records, xmp;
 
     void add(const char *field, const QString &value = QStringLiteral("1")) {
@@ -89,9 +91,9 @@ struct Metadata {
         }
     }
 
-    void section(const char *heading) {
+    void section(QString heading) {
         static const QRegularExpression numbering(R"(^[0-9.\s:()-]+)");
-        add("section", QString::fromUtf8(heading).simplified().toCaseFolded().remove(numbering));
+        add("section", heading.toCaseFolded().remove(numbering));
     }
 
     // Accept both RDF attributes and nested elements, including rdf:Bag and rdf:Alt.
@@ -132,11 +134,23 @@ void readMetadata(fz_context *ctx, const char *path, Metadata &data) {
     fz_var(stream);
     fz_try(ctx) {
         doc = pdf_open_document(ctx, path);
-        if (!pdf_needs_password(ctx, doc)) {
+        data.locked = pdf_needs_password(ctx, doc);
+        if (!data.locked) {
             auto trailer = pdf_trailer(ctx, doc);
             auto catalog = pdf_dict_gets(ctx, trailer, "Root");
             auto info = pdf_dict_gets(ctx, trailer, "Info");
             data.pages = pdf_to_int(ctx, pdf_dict_getp(ctx, catalog, "Pages/Count"));
+            // An unreadable optional metadata stream must not hide a working outline.
+            if (pdf_dict_gets(ctx, catalog, "Outlines")) {
+                const auto entries = readChapters(ctx, &doc->super, data.pages);
+                data.chapters = entries.size();
+                int headings = 0;
+                for (const auto &entry : entries) {
+                    if (entry.depth != 0) continue;
+                    data.section(entry.title);
+                    if (++headings == 128) break;
+                }
+            }
             int count = qMin(96, pdf_dict_len(ctx, info));
             for (int i = 0; i < count; ++i) {
                 auto key = pdf_to_name(ctx, pdf_dict_get_key(ctx, info, i));
@@ -153,14 +167,6 @@ void readMetadata(fz_context *ctx, const char *path, Metadata &data) {
                     fz_read(ctx, stream, reinterpret_cast<unsigned char *>(data.xmp.data()), data.xmp.size());
                 data.xmp.truncate(length);
             }
-            // Only top-level bookmarks are needed. Bound even a cyclic /Next chain.
-            auto item = pdf_dict_getp(ctx, catalog, "Outlines/First");
-            for (int i = 0; item && i < 128; ++i) {
-                auto heading = pdf_dict_gets(ctx, item, "Title");
-                if (pdf_is_string(ctx, heading) && pdf_to_str_len(ctx, heading) <= 512)
-                    data.section(pdf_to_text_string(ctx, heading));
-                item = pdf_dict_gets(ctx, item, "Next");
-            }
         }
     }
     fz_always(ctx) {
@@ -172,23 +178,26 @@ void readMetadata(fz_context *ctx, const char *path, Metadata &data) {
     }
 }
 
-int identify(fz_context *ctx, const QString &path) {
+Book::Details identify(fz_context *ctx, const QString &path) {
     auto file = QFile::encodeName(path);
 #ifdef Q_OS_MACOS
     struct stat info;
     // A search must not download an offline iCloud file just to show a badge.
-    if (stat(file.constData(), &info) || (info.st_flags & SF_DATALESS)) return -1;
+    if (stat(file.constData(), &info) || (info.st_flags & SF_DATALESS)) return {};
 #endif
     Metadata data;
     readMetadata(ctx, file.constData(), data);
-    if (data.pages <= 0) return -1;
+    if (data.locked) return {Book::Locked};
+    if (data.pages <= 0) return {};
     data.readXmp();
     data.source(downloadSource(path));
     static const QRegularExpression datedPaper(R"(/papers/(?:19|20)[0-9]{2}[-_ ][^/\s][^/]*\.pdf$)",
                                                QRegularExpression::CaseInsensitiveOption);
     if (datedPaper.match(path).hasMatch()) data.add("filed");
-    return int(leaf_tags(reinterpret_cast<const uint8_t *>(data.records.constData()), data.records.size(),
-                         data.pages));
+    auto flags = int(leaf_tags(reinterpret_cast<const uint8_t *>(data.records.constData()),
+                               data.records.size(), data.pages));
+    if (data.chapters) flags |= Book::Outline;
+    return {flags, data.pages, data.chapters};
 }
 
 QString cacheKey(const Book &book) {
@@ -200,7 +209,7 @@ QString cacheKey(const Book &book) {
 } // namespace
 
 TagIndex::TagIndex(QVector<Book> &books, QString directory) {
-    if (!directory.isEmpty()) file = directory + "/pdf-tags-v1.json";
+    if (!directory.isEmpty()) file = directory + "/pdf-tags-v2.json";
     QFile cache(file);
     QJsonObject known;
     if (!file.isEmpty() && cache.open(QIODevice::ReadOnly) && cache.size() <= 32 * 1024 * 1024)
@@ -208,12 +217,13 @@ TagIndex::TagIndex(QVector<Book> &books, QString directory) {
     for (int i = 0; i < books.size(); ++i) {
         auto &book = books[i];
         auto key = cacheKey(book);
-        auto tags = known.value(key).toInt(-1);
-        if (tags >= 0 && tags <= (Book::Paper | Book::Typst)) {
-            book.tags = tags;
-            saved.insert(key, tags);
+        auto values = known.value(key).toArray();
+        if (values.size() == 3)
+            book.details = {values[0].toInt(-1), values[1].toInt(-1), values[2].toInt(-1)};
+        if (values.size() == 3 && book.details.valid()) {
+            saved.insert(key, values);
         } else {
-            book.tags = 0;
+            book.details = {};
             jobs.append({i, book.path, key});
         }
     }
@@ -236,11 +246,11 @@ void TagIndex::run(const std::function<bool()> &cancelled, const std::function<v
         elapsed.start();
         for (const auto &job : std::as_const(jobs)) {
             if (cancelled()) return;
-            int tags = identify(ctx.get(), job.path);
-            if (tags >= 0) {
-                saved.insert(job.key, tags);
+            auto details = identify(ctx.get(), job.path);
+            if (details.valid()) {
+                saved.insert(job.key, QJsonArray{details.tags, details.pages, details.chapters});
                 dirty = true;
-                if (tags) batch.append({job.row, tags});
+                batch.append({job.row, details});
             }
             if (!batch.isEmpty() && elapsed.elapsed() >= 50) {
                 publish(std::move(batch), false);

@@ -2,7 +2,13 @@
 #include <cmath>
 
 bool Window::eventFilter(QObject *obj, QEvent *event) {
-    if (obj == &input && event->type() == QEvent::KeyPress) {
+    if (obj == &dictionary && event->type() == QEvent::MouseButtonPress) {
+        if (!dictionary.box.contains(static_cast<QMouseEvent *>(event)->pos())) closeDictionary();
+        return true;
+    }
+    // QLineEdit propagates Return after emitting returnPressed. Handle it only
+    // on the original control so it cannot immediately re-enter edit mode.
+    if (obj != &dictionary && event->type() == QEvent::KeyPress) {
         auto k = static_cast<QKeyEvent *>(event);
         bool ctrl = k->modifiers() & (Qt::ControlModifier | Qt::MetaModifier);
         int code = k->key();
@@ -10,7 +16,35 @@ bool Window::eventFilter(QObject *obj, QEvent *event) {
             escape();
             return true;
         }
-        if (picker()) {
+        if (!dictionary.isHidden()) {
+            const bool editing = obj == &dictionary.word;
+            if (code == Qt::Key_Tab || code == Qt::Key_Backtab) {
+                if (editing && !dictionary.result.isHidden())
+                    dictionary.result.setFocus();
+                else
+                    dictionary.word.setFocus();
+                return true;
+            }
+            if (code == Qt::Key_D &&
+                (ctrl || !editing || (k->text() == "D" && dictionary.word.text().isEmpty()))) {
+                closeDictionary();
+                return true;
+            }
+            if (!editing && (code == Qt::Key_Return || code == Qt::Key_Enter)) {
+                dictionary.word.setFocus();
+                dictionary.word.selectAll();
+                return true;
+            }
+            if (!editing && !ctrl && code == Qt::Key_I) {
+                action(":dark");
+                return true;
+            }
+            if (!editing && !ctrl && (code == Qt::Key_J || code == Qt::Key_K)) {
+                auto scroll = dictionary.result.verticalScrollBar();
+                scroll->setValue(scroll->value() + (code == Qt::Key_J ? 1 : -1) * scroll->singleStep());
+                return true;
+            }
+        } else if (obj == &input && picker()) {
             int move = 0;
             if (code == Qt::Key_Down || (ctrl && (code == Qt::Key_N || code == Qt::Key_J))) move = 1;
             if (code == Qt::Key_Up || (ctrl && (code == Qt::Key_P || code == Qt::Key_K))) move = -1;
@@ -33,8 +67,16 @@ bool Window::eventFilter(QObject *obj, QEvent *event) {
                 load();
                 return true;
             }
+            if (ctrl && code == Qt::Key_T && mode == Library) {
+                choose(true);
+                return true;
+            }
+            if (ctrl && code == Qt::Key_I) {
+                action(":dark");
+                return true;
+            }
             if (ctrl && code == Qt::Key_D) {
-                action("d");
+                define(input.selectedText());
                 return true;
             }
             if (ctrl && code == Qt::Key_O) {
@@ -47,6 +89,10 @@ bool Window::eventFilter(QObject *obj, QEvent *event) {
     return QWidget::eventFilter(obj, event);
 }
 void Window::keyPressEvent(QKeyEvent *e) {
+    if (!dictionary.isHidden()) {
+        if (e->key() == Qt::Key_Escape || e->key() == Qt::Key_D) closeDictionary();
+        return;
+    }
     if (mode != Reading) {
         input.setFocus();
         return;
@@ -99,6 +145,7 @@ void Window::keyPressEvent(QKeyEvent *e) {
     }
 }
 void Window::wheelEvent(QWheelEvent *e) {
+    if (!dictionary.isHidden()) return;
     auto dy = e->pixelDelta().isNull() ? e->angleDelta().y() / 2 : e->pixelDelta().y();
     if (!dy) return;
     if (picker()) {
@@ -123,6 +170,7 @@ void Window::wheelEvent(QWheelEvent *e) {
     r.step = step;
 }
 void Window::mousePressEvent(QMouseEvent *e) {
+    if (!dictionary.isHidden()) return;
     if (picker()) {
         if (navigator() && !navigatorBox().contains(e->pos())) {
             normal();
@@ -160,7 +208,7 @@ void Window::mousePressEvent(QMouseEvent *e) {
     update();
 }
 void Window::mouseMoveEvent(QMouseEvent *e) {
-    if (mode != Reading || opening || previewPage) return;
+    if (!dictionary.isHidden() || mode != Reading || opening || previewPage) return;
     auto point = position(e->position());
     if (dragging) {
         select(point, false);
@@ -191,6 +239,7 @@ void Window::mouseReleaseEvent(QMouseEvent *e) {
         }
 }
 void Window::mouseDoubleClickEvent(QMouseEvent *e) {
+    if (!dictionary.isHidden()) return;
     if (picker()) {
         int index = indexAt(e->pos());
         if (index >= 0) {

@@ -9,7 +9,7 @@ set(ARCHIVE "${CMAKE_CURRENT_BINARY_DIR}/libbloodcore.a")
 add_custom_command(OUTPUT ${ARCHIVE} ${CMAKE_CURRENT_BINARY_DIR}/leaflet.h
   COMMAND ${BLOOD} build leaflet --release --emit staticlib --emit-header ${CMAKE_CURRENT_BINARY_DIR}/leaflet.h -o ${ARCHIVE}
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} DEPENDS ${CORE} package.lock VERBATIM)
-add_library(reader STATIC native/library.cpp native/pdf.cpp ${CMAKE_CURRENT_BINARY_DIR}/leaflet.h)
+add_library(reader STATIC native/library.cpp native/metadata.cpp native/pdf.cpp ${CMAKE_CURRENT_BINARY_DIR}/leaflet.h)
 target_include_directories(reader PUBLIC native ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(reader PUBLIC Qt6::Widgets ${ARCHIVE} ${CMAKE_DL_LIBS})
 if(APPLE)

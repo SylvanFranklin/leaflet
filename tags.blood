@@ -1,0 +1,112 @@
+namespace leaflet
+
+// Metadata values come from the native PDF reader. Each field is folded and
+// whitespace-normalized separately, so a title cannot impersonate the creator.
+priv fn typst_tool(value: str) -> bool {
+    if value == "typst" { return true }
+    if !value.starts_with("typst ") && !value.starts_with("typst/") { return false }
+    let start: u64 = if value.starts_with("typst v") { 7 } else { 6 }
+    start < value.len() && value.byte(start) >= 48 && value.byte(start) <= 57
+}
+
+priv fn article_kind(value: str) -> bool {
+    match value {
+        "research paper" | "research article" | "research-article" | "original research" | "original article" |
+        "journal article" | "journal-article" | "journalarticle" | "conference paper" |
+        "conferencepaper" | "conference-paper" | "proceedings-article" | "working paper" |
+        "workingpaper" | "preprint" | "pre-print" | "technical report" | "review article" => true
+        _ => value.ends_with("/journalarticle") || value.ends_with("/conferencepaper") ||
+             value.ends_with("/preprint") || value.ends_with("/article")
+    }
+}
+
+// The bits match Book::Paper and Book::Typst. Typst is independent of subject.
+// A DOI alone can describe a book, dataset or other non-paper publication.
+@export("leaf_tags")
+pub fn tags(metadata: [u8], pages: i64) -> i64 {
+    let text = std.text.from_utf8_slice(metadata) ?? { return 0 }
+    let typst = false
+    let paper = false
+    let authored = false
+    let titled = false
+    let venue = false
+    let doi = false
+    let journal = false
+    let volume = false
+    let excluded = false
+    let filed = false
+    let intro = false
+    let study = false
+    let closing = false
+    let refs = false
+    for line in text.lines() {
+        let split = line.find("\t") ?? { continue }
+        let field = line[0..split]
+        let value = line[split + 1..line.len()]
+        if value.is_empty() { continue }
+        match field {
+            "tool" => {
+                if typst_tool(value) { typst = true }
+                if value.starts_with("arxiv genpdf") || value.contains("with acmart") { paper = true }
+            }
+            "type" => {
+                if article_kind(value) || value == "article" { paper = true }
+                if value == "book" || value == "dataset" || value == "thesis" ||
+                    value == "dissertation" || value == "presentation" || value == "slides" { excluded = true }
+            }
+            "topic" => {
+                if article_kind(value) || value == "#paper" { paper = true }
+            }
+            "title" => titled = true
+            "author" => authored = true
+            "repository" => paper = true
+            "journal" => journal = true
+            "venue" => venue = true
+            "doi" => doi = true
+            "volume" => volume = true
+            "filed" => filed = true
+            "section" => {
+                if value == "introduction" || value == "abstract" { intro = true }
+                if value == "related work" || value == "methods" || value == "methodology" ||
+                   value == "materials and methods" || value.starts_with("experiment") ||
+                   value.starts_with("evaluation") || value.starts_with("results") ||
+                   value == "discussion" || value == "analysis" { study = true }
+                if value.starts_with("conclusion") || value == "limitations" { closing = true }
+                if value == "references" || value == "bibliography" || value == "works cited" { refs = true }
+            }
+            _ => {}
+        }
+    }
+    if !excluded {
+        if (doi && (journal || venue)) || (journal && titled && authored && volume) { paper = true }
+        if pages >= 2 && pages <= 100 {
+            if filed || (titled && authored && venue) ||
+                (intro && study && (refs || (closing && authored))) { paper = true }
+        }
+    }
+    let labels: i64 = if paper { 1 } else { 0 }
+    if typst { labels += 2 }
+    labels
+}
+
+test "Typst and research tags are independent" {
+    assert tags("tool\ttypst 0.15.1\n", 2) == 2
+    assert tags("tool\ttypst v0.14\ntype\tpreprint\n", 4) == 3
+    assert tags("tool\tarxiv genpdf (tex2pdf)\n", 130) == 1
+    assert tags("tool\tlatex with hyperref\n", 12) == 0
+    assert tags("title\ttypst 0.15\ntopic\thow to write a research paper\n", 3) == 0
+    assert tags("tool\ttypst handbook\n", 6) == 0
+    assert tags("topic\t#paper\n", 6) == 1
+    assert tags("doi\t1\n", 12) == 0
+    assert tags("doi\t1\nvenue\t1\n", 18) == 1
+    assert tags("type\tdataset\ndoi\t1\nvenue\t1\n", 8) == 0
+}
+
+test "structural and filing hints need supporting evidence" {
+    assert tags("section\tintroduction\nsection\treferences\n", 15) == 0
+    assert tags("section\tintroduction\nsection\tresults\nsection\treferences\ntool\ttypst\n", 9) == 3
+    assert tags("filed\t1\n", 1) == 0
+    assert tags("filed\t1\n", 11) == 1
+    assert tags("type\tbook\nfiled\t1\n", 15) == 0
+    assert tags("title\tstudy\nauthor\tx\nvenue\tacl\n", 5) == 1
+}

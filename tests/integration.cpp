@@ -1,4 +1,5 @@
 #include "window.h"
+#include "metadata.h"
 #include <QTest>
 #include <QPdfWriter>
 #include <stdexcept>
@@ -43,6 +44,19 @@ static void makePdf(QString path) {
     }
 }
 
+static void writePdf(const QString &file, const QList<QByteArray> &objects, const QByteArray &info = {}) {
+    QByteArray pdf = "%PDF-1.7\n",
+               xref = "xref\n0 " + QByteArray::number(objects.size() + 1) + "\n0000000000 65535 f \n";
+    int id = 1;
+    for (const auto &object : objects) {
+        xref += QByteArray::number(pdf.size()).rightJustified(10, '0') + " 00000 n \n";
+        pdf += QByteArray::number(id++) + " 0 obj\n" + object + "\nendobj\n";
+    }
+    pdf += xref + "trailer\n<< /Root 1 0 R /Size " + QByteArray::number(id) + info + " >>\nstartxref\n" +
+           QByteArray::number(pdf.size()) + "\n%%EOF\n";
+    put(file, pdf);
+}
+
 // A real PDF destination and outline item keep the preview test independent
 // of optional system tools and of any personal documents.
 static void linkedPdf(const QString &file) {
@@ -55,18 +69,116 @@ static void linkedPdf(const QString &file) {
         "<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 2 >>",
         "<< /Title (Field notes) /Parent 6 0 R /Dest [3 0 R /Fit] /First 8 0 R /Last 8 0 R /Count 1 >>",
         "<< /Title (References) /Parent 7 0 R /Dest [4 0 R /Fit] >>"};
-    QByteArray pdf = "%PDF-1.7\n", xref = "xref\n0 9\n0000000000 65535 f \n";
-    int id = 1;
-    for (const auto &object : objects) {
-        xref += QByteArray::number(pdf.size()).rightJustified(10, '0') + " 00000 n \n";
-        pdf += QByteArray::number(id++) + " 0 obj\n" + object + "\nendobj\n";
-    }
-    pdf += xref + "trailer\n<< /Root 1 0 R /Size 9 >>\nstartxref\n" + QByteArray::number(pdf.size()) +
-           "\n%%EOF\n";
-    put(file, pdf);
+    writePdf(file, objects);
+}
+
+static void taggedPdf(const QString &file, const QByteArray &info, const QByteArray &properties = {}) {
+    QByteArray xmp =
+        R"(<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:prism="http://prismstandard.org/namespaces/basic/2.0/">)" +
+        properties + "</rdf:RDF>";
+    writePdf(file,
+             {"<< /Type /Catalog /Pages 2 0 R /Metadata 6 0 R >>",
+              "<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 540 720] /Resources << >> >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 540 720] /Resources << >> >>",
+              "<< " + info + " >>",
+              "<< /Type /Metadata /Subtype /XML /Length " + QByteArray::number(xmp.size()) + " >>\nstream\n" +
+                  xmp + "\nendstream"},
+             " /Info 5 0 R");
 }
 
 class Smoke {
+    static void libraryTags(const QString &root) {
+        const auto base = root + "/Shelf";
+        const auto cache = root + "/tag-cache";
+        const auto field = base + "/Journal/Field study of ancient oaks.pdf";
+        taggedPdf(field, "/Creator (Typst 0.15.1)",
+                  R"(<rdf:Description prism:doi="10.1234/abc" prism:publicationName="Ecology"/>)");
+        taggedPdf(base + "/Notes on leaf shape.pdf", "",
+                  R"(<rdf:Description><xmp:CreatorTool>Typst 0.14</xmp:CreatorTool></rdf:Description>)");
+        taggedPdf(base + "/Winter survival.pdf", "/arXivID (2301.01234v2)");
+        taggedPdf(
+            base + "/A manual for Typst.pdf", "/Title (Typst) /DOI (10.1234/manual)",
+            R"(<rdf:Description><dc:creator><rdf:Seq><rdf:li>Typst 0.15.1</rdf:li></rdf:Seq></dc:creator></rdf:Description>)");
+        taggedPdf(
+            base + "/Forest dynamics.pdf", "/Producer (Typst)",
+            R"(<rdf:Description><dc:type><rdf:Bag><rdf:li>journal-article</rdf:li></rdf:Bag></dc:type></rdf:Description>)");
+        taggedPdf(base + "/papers/1997-canopy.pdf", "/Creator (TeX)");
+        taggedPdf(base + "/papers/Reading list.pdf", "/Creator (TeX)");
+        taggedPdf(base + "/node_modules/Skipped.pdf", "/Creator (Typst)");
+        put(root + "/leaflet/config.toml", ("[library]\nraymarch=false\npaths=['" + base +
+                                            "']\n[collections]\njournal='" + base + "/Journal'")
+                                               .toUtf8());
+        auto settings = Settings::load(root);
+        auto books = scan(settings);
+        CHECK(books.size() == 7);
+        auto lookupTags = [&](QString name) {
+            for (const auto &book : std::as_const(books))
+                if (book.name == name) return book.tags;
+            return -1;
+        };
+        auto apply = [&](const TagIndex::Batch &changes, bool) {
+            for (auto [index, tags] : changes)
+                books[index].tags = tags;
+        };
+        TagIndex index(books, cache);
+        CHECK(index.pending());
+        index.run([] { return true; }, [](const TagIndex::Batch &, bool) { CHECK(false); });
+        index.run([] { return false; }, apply);
+        CHECK(lookupTags("Field study of ancient oaks") == (Book::Paper | Book::Typst));
+        CHECK(lookupTags("Notes on leaf shape") == Book::Typst);
+        CHECK(lookupTags("Winter survival") == Book::Paper);
+        CHECK(lookupTags("A manual for Typst") == 0);
+        CHECK(lookupTags("Forest dynamics") == (Book::Paper | Book::Typst));
+        CHECK(lookupTags("1997-canopy") == Book::Paper && lookupTags("Reading list") == 0);
+        books = scan(settings);
+        TagIndex warm(books, cache);
+        CHECK(!warm.pending() && lookupTags("Notes on leaf shape") == Book::Typst);
+        Window w;
+        w.setAttribute(Qt::WA_ShowWithoutActivating);
+        w.resize(1050, 760);
+        w.show();
+        WAIT(!w.scanning && !w.tagging && w.matches.size() == 7);
+        CHECK(w.onlyPapers.isVisible() && w.onlyTypst.isVisible());
+        w.grab().save("library-tags.png");
+        QTest::mouseClick(&w.onlyPapers, Qt::LeftButton);
+        CHECK(w.matches.size() == 4 && w.onlyPapers.isChecked());
+        QTest::mouseClick(&w.onlyTypst, Qt::LeftButton);
+        CHECK(w.matches.size() == 2 && w.onlyTypst.isChecked());
+        QTest::keyClicks(&w.input, "oak");
+        CHECK(w.matches.size() == 1 && w.books[w.matches[0]].name.contains("oaks"));
+        w.input.setText("#PAPER @journal #Typst fld");
+        CHECK(w.matches.size() == 1 && w.onlyPapers.isChecked() && w.onlyTypst.isChecked());
+        QTest::mouseClick(&w.onlyPapers, Qt::LeftButton);
+        CHECK(!w.onlyPapers.isChecked() && !w.input.text().contains("#paper", Qt::CaseInsensitive));
+        w.input.setText("#typst");
+        CHECK(w.matches.size() == 3);
+        QTest::keyClick(&w.input, Qt::Key_Down);
+        const auto choice = w.books[w.matches[w.selected]].path;
+        w.input.setCursorPosition(2);
+        w.load();
+        WAIT(!w.scanning && !w.tagging);
+        CHECK(w.input.cursorPosition() == 2 && w.input.text() == "#typst");
+        CHECK(w.books[w.matches[w.selected]].path == choice);
+        w.resize(490, 520);
+        CHECK(w.input.width() >= 200 && w.input.geometry().right() < w.onlyPapers.x());
+        w.grab().save("small-tags.png");
+        QTest::keyClick(&w.input, Qt::Key_Escape);
+        CHECK(!w.onlyTypst.isChecked() && w.matches.size() == 7);
+        taggedPdf(field, "/Producer (Another editor)");
+        books = scan(settings);
+        TagIndex changed(books, cache);
+        CHECK(changed.pending());
+        changed.run([] { return false; }, apply);
+        CHECK(lookupTags("Field study of ancient oaks") == 0);
+        w.input.setText("#typst #paper");
+        w.load();
+        WAIT(!w.scanning && !w.tagging);
+        CHECK(w.input.text() == "#typst #paper" && w.matches.size() == 1);
+        QTest::keyClick(&w.input, Qt::Key_Return);
+        WAIT(w.framePage == 1);
+        CHECK(!w.onlyPapers.isVisible() && !w.onlyTypst.isVisible());
+    }
     static void panels(Window &w) {
         WAIT(w.chaptersReady);
         const auto page = w.grab().toImage();
@@ -199,7 +311,8 @@ class Smoke {
             CHECK(QFontInfo(w.font()).fixedPitch());
             CHECK(QFontInfo(w.input.font()).fixedPitch());
             w.resize(1600, 800);
-            CHECK(w.input.width() == 1600 - 2 * Window::pickerInset - 62);
+            CHECK(w.input.width() > 1300 && w.input.geometry().right() < w.onlyPapers.x());
+            CHECK(w.onlyTypst.geometry().right() == w.width() - Window::pickerInset - 12);
             auto dashboard = w.grab();
             auto pixels = dashboard.toImage();
             CHECK(pixels.pixelColor(1, 1) == Qt::black);
@@ -209,7 +322,7 @@ class Smoke {
                 CHECK(pixels.pixelColor(qRound(x * ratio), qRound(215 * ratio)) == QColor("#680d2a"));
             dashboard.save("dashboard.png");
             w.resize(960, 760);
-            CHECK(w.input.width() == 960 - 2 * Window::pickerInset - 62);
+            CHECK(w.input.width() > 700 && w.input.geometry().right() < w.onlyPapers.x());
             w.prefs.collections["notes"] = QFileInfo(base + "/sub").canonicalFilePath();
             w.input.setText("@notes dis");
             CHECK(w.matches.size() == 1);
@@ -324,6 +437,7 @@ class Smoke {
             w.open(root + "/missing.pdf");
             CHECK(w.framePage == 4 && !w.message.isEmpty());
         }
+        libraryTags(root);
     }
 };
 int main(int argc, char **argv) {

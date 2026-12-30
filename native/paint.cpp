@@ -24,7 +24,10 @@ void Window::drawPicker(QPainter &p) {
     label(p, {x + 66, 30, w - 200, 58}, "Leaflet");
     type(p, 13, muted);
     label(p, {x + w - 220, 30, 220, 58},
-          scanning ? "Updating library…" : QString("%1 PDFs").arg(books.size()), Qt::AlignRight);
+          scanning  ? "Updating library…"
+          : tagging ? "Reading tags…"
+                    : QString("%1 PDFs").arg(books.size()),
+          Qt::AlignRight);
     p.setPen(QPen(rule, 1));
     p.setBrush(palette().base());
     p.drawRoundedRect(QRectF(x, 103, w, 48), 11, 11);
@@ -68,7 +71,26 @@ void Window::drawPicker(QPainter &p) {
         icon.lineTo(x + 28, y + 32);
         p.drawPath(icon);
         type(p, 15, active ? accent : fg, QFont::DemiBold);
-        label(p, {x + 50, y + 6, w - 175, 22}, item.title);
+        const int badgeCount = bool(b.tags & Book::Paper) + bool(b.tags & Book::Typst);
+        const int available = w - 175 - 56 * badgeCount;
+        auto title = p.fontMetrics().elidedText(item.title, Qt::ElideRight, available);
+        p.drawText(QRect(x + 50, y + 6, available, 22), Qt::AlignVCenter | Qt::AlignLeft, title);
+        if (badgeCount) {
+            int left = x + 60 + p.fontMetrics().horizontalAdvance(title);
+            auto badge = [&](const QString &name, bool paper) {
+                QRect box(left, y + 8, 49, 18);
+                QColor edge = dark ? (paper ? "#cd4068" : "#555555") : (paper ? "#b21541" : "#b9adae");
+                if (active && dark) edge = QColor(255, 255, 255, 125);
+                p.setPen(QPen(edge, 1));
+                p.setBrush(Qt::NoBrush);
+                p.drawRoundedRect(box, 4, 4);
+                type(p, 11, paper ? accent : fg, QFont::Medium);
+                label(p, box, name, Qt::AlignHCenter);
+                left += 56;
+            };
+            if (b.tags & Book::Paper) badge("Paper", true);
+            if (b.tags & Book::Typst) badge("Typst", false);
+        }
         type(p, 12, muted);
         QString parent = QFileInfo(b.path).absolutePath();
         if (parent.startsWith(QDir::homePath() + "/") || parent == QDir::homePath())
@@ -80,9 +102,10 @@ void Window::drawPicker(QPainter &p) {
     if (matches.isEmpty()) {
         type(p, 16, muted);
         label(p, {x, 188, w, height() - 240},
-              !books.isEmpty() ? "No matches"
-              : scanning       ? "Looking for PDFs…"
-                               : "Drop a PDF here or add a folder in :config",
+              scanning                ? "Looking for PDFs…"
+              : tagging && filterTags ? "Reading tags…"
+              : !books.isEmpty()      ? "No matches"
+                                      : "Drop a PDF here or add a folder in :config",
               Qt::AlignHCenter);
     }
     if (prompting()) return;
@@ -90,7 +113,9 @@ void Window::drawPicker(QPainter &p) {
     p.drawLine(x, height() - 51, x + w, height() - 51);
     type(p, 13, muted);
     auto status = opening ? "Opening " + QFileInfo(pendingPath).fileName() + "…" : message;
-    if (status.isEmpty()) status = "↑ ↓   Move       ↵   Open       :   Command       ?   Help";
+    if (status.isEmpty())
+        status = w < 530 ? "↑ ↓ Move    ↵ Open    : Command    ? Help"
+                         : "↑ ↓   Move       ↵   Open       :   Command       ?   Help";
     label(p, {x + 6, height() - 49, w - 12, 48}, status);
 }
 

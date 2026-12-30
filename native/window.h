@@ -5,6 +5,7 @@
 #include <atomic>
 
 QFont readerFont();
+class TagIndex;
 
 class Window : public QWidget {
     static constexpr int pickerInset = 16;
@@ -16,6 +17,9 @@ class Window : public QWidget {
     leaflet_Reader r{};
     QSettings history;
     QLineEdit input{this};
+    QPushButton onlyPapers{"#paper", this}, onlyTypst{"#typst", this};
+    int filterTags = 0;
+    bool tagging = false;
     QPixmap logo{":/assets/leaflet.png"};
     QVector<Book> books;
     QVector<Chapter> chapters, rows;
@@ -63,7 +67,7 @@ class Window : public QWidget {
     qint64 lastTurn = 0;
     // Only the render worker owns this document. Search has an independent context.
     std::unique_ptr<Pdf> pdf;
-    QThreadPool renderer, finder, files;
+    QThreadPool renderer, finder, files, tagger;
     std::atomic_uint generation = 0, query = 0, index = 0, renderID = 0, selectID = 0;
     bool navigator() const { return mode == Contents || mode == Marks; }
     bool picker() const { return mode == Library || navigator(); }
@@ -77,11 +81,12 @@ class Window : public QWidget {
     int capacity() const;
     void save();
     void load();
+    void tagBooks(unsigned id, TagIndex tags);
     void lights();
     void theme();
     void notice(QString text, int duration = 3000);
     void list(Mode target);
-    void filter();
+    void filter(bool keepSelection = false);
     void choose();
     void normal();
     void prompt(Mode target);

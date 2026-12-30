@@ -4,9 +4,11 @@
 #include "leaflet.h"
 
 struct Book {
+    enum Tag { Paper = 1, Typst = 2 };
     QString name, path;
     double modified;
     qint64 bytes;
+    int tags = 0;
 };
 struct Settings {
     QStringList roots, lists;

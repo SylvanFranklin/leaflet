@@ -54,3 +54,20 @@ QVector<Book> appleScan(const Settings &s) {
     }
     return result;
 }
+
+// Read only the original download URL, never the referring page.
+#include <sys/xattr.h>
+QString downloadSource(const QString &path) {
+    @autoreleasepool {
+        char bytes[16384];
+        auto n = getxattr(QFile::encodeName(path).constData(), "com.apple.metadata:kMDItemWhereFroms", bytes,
+                          sizeof(bytes), 0, 0);
+        if (n <= 0) return {};
+        NSData *data = [NSData dataWithBytes:bytes length:n];
+        id values = [NSPropertyListSerialization propertyListWithData:data options:NSPropertyListImmutable
+                                                               format:nil error:nil];
+        if (![values isKindOfClass:NSArray.class]) return {};
+        id source = [(NSArray *)values firstObject];
+        return [source isKindOfClass:NSString.class] ? QString::fromNSString(source) : QString();
+    }
+}

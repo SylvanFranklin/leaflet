@@ -30,20 +30,43 @@ int Window::indexAt(QPoint point) const {
     const int index = first + y / row;
     return index < matches.size() ? index : -1;
 }
-void Window::filter() {
+void Window::filter(bool keepSelection) {
+    const int previous = keepSelection ? matches.value(selected, -1) : -1;
     auto q = input.text().simplified();
     QString root;
-    if (mode == Library && q.startsWith('@')) {
-        auto name = q.section(' ', 0, 0).mid(1).toCaseFolded();
-        if (prefs.collections.contains(name)) {
-            root = prefs.collections.value(name);
-            if (!root.endsWith('/')) root += '/';
-            q = q.section(' ', 1);
-        }
+    filterTags = 0;
+    if (mode == Library) {
+        auto words = q.split(' ', Qt::SkipEmptyParts);
+        words.removeIf([&](const QString &token) {
+            if (token.startsWith('#')) {
+                if (token.compare("#paper", Qt::CaseInsensitive) == 0)
+                    filterTags |= Book::Paper;
+                else if (token.compare("#typst", Qt::CaseInsensitive) == 0)
+                    filterTags |= Book::Typst;
+                else
+                    return false;
+                return true;
+            }
+            if (token.startsWith('@') && root.isEmpty()) {
+                root = prefs.collections.value(token.mid(1).toCaseFolded());
+                if (root.isEmpty()) return false;
+                if (!root.endsWith('/')) root += '/';
+                return true;
+            }
+            return false;
+        });
+        q = words.join(' ');
+        onlyPapers.setChecked(filterTags & Book::Paper);
+        onlyTypst.setChecked(filterTags & Book::Typst);
     }
     matches = ranked(catalog, rows.size(), q);
-    if (!root.isEmpty()) matches.removeIf([&](int i) { return !books[i].path.startsWith(root); });
-    first = selected = 0;
+    if (!root.isEmpty() || filterTags)
+        matches.removeIf([&](int i) {
+            return (books[i].tags & filterTags) != filterTags ||
+                   (!root.isEmpty() && !books[i].path.startsWith(root));
+        });
+    if (previous == -1) first = 0;
+    selected = previous == -1 ? 0 : qMax(0, int(matches.indexOf(previous)));
     if (mode == Contents && q.isEmpty()) {
         // Start at the current section even when the outline spans hundreds of rows.
         int current = 0;
@@ -59,7 +82,8 @@ void Window::filter() {
     arrange();
 }
 void Window::list(Mode target) {
-    const bool keepQuery = target == Contents && mode == Contents;
+    // An index or outline may arrive while the user is typing.
+    const bool keepQuery = target == mode && (mode == Library || mode == Contents);
     mode = target;
     if (navigator()) {
         dragging = false;

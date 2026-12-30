@@ -1,4 +1,5 @@
 #include "window.h"
+#include "metadata.h"
 #include <cmath>
 
 QFont readerFont() {
@@ -74,6 +75,28 @@ Window::Window()
     renderer.setExpiryTimeout(-1);
     finder.setMaxThreadCount(1);
     files.setMaxThreadCount(1);
+    tagger.setMaxThreadCount(1);
+    tagger.setThreadPriority(QThread::LowPriority);
+    for (auto button : {&onlyPapers, &onlyTypst}) {
+        button->setCheckable(true);
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setAutoDefault(false);
+        button->setCursor(Qt::PointingHandCursor);
+        auto f = font();
+        f.setPixelSize(12);
+        button->setFont(f);
+        connect(button, &QPushButton::clicked, this, [this, button](bool enabled) {
+            auto words = input.text().simplified().split(' ', Qt::SkipEmptyParts);
+            words.removeIf(
+                [&](const QString &word) { return word.compare(button->text(), Qt::CaseInsensitive) == 0; });
+            if (enabled) words.prepend(button->text());
+            auto text = words.join(' ');
+            input.setText(text.isEmpty() ? text : text + ' ');
+            input.setFocus();
+        });
+    }
+    onlyPapers.setToolTip("Filter by likely research papers");
+    onlyTypst.setToolTip("Filter by PDFs compiled with Typst");
     input.installEventFilter(this);
     connect(&input, &QLineEdit::textChanged, this, [this] {
         if (picker()) filter();
@@ -102,10 +125,12 @@ Window::~Window() {
     ++selectID;
     renderer.clear();
     files.clear();
+    tagger.clear();
     finder.clear();
     renderer.start([this] { pdf.reset(); });
     renderer.waitForDone();
     files.waitForDone();
+    tagger.waitForDone();
     finder.waitForDone();
 }
 
@@ -139,31 +164,62 @@ void Window::load() {
     scanning = true;
     auto id = ++index;
     files.clear();
+    tagger.clear();
     files.start([this, id, s] {
         auto result = scan(s);
-        QMetaObject::invokeMethod(this, [this, id, result = std::move(result)] {
+        if (index != id) return;
+        TagIndex tags(result);
+        auto finish = [this, id, result = std::move(result), tags = std::move(tags)]() mutable {
             if (index != id) return;
             scanning = false;
             if (prompting() && origin == Library) {
-                // Retain the list behind the command prompt until its rows can be rebuilt.
+                // Avoid drawing old row indices against the new catalog.
                 rows.clear();
                 matches.clear();
                 catalog.clear();
             }
-            books = result;
+            QString chosen;
+            if (mode == Library && selected < matches.size()) chosen = books[matches[selected]].path;
+            books = std::move(result);
+            tagging = tags.pending();
             if (mode == Library) {
-                auto q = input.text();
-                auto cursor = input.cursorPosition();
-                int choice = selected;
                 list(Library);
-                input.setText(q);
-                input.setCursorPosition(cursor);
-                selected = qMin(choice, qMax(0, int(matches.size()) - 1));
-                arrange();
+                if (!chosen.isEmpty()) {
+                    for (int i = 0; i < matches.size(); ++i) {
+                        if (books[matches[i]].path == chosen) {
+                            selected = i;
+                            break;
+                        }
+                    }
+                    arrange();
+                }
             }
+            tagBooks(id, std::move(tags));
+        };
+        QMetaObject::invokeMethod(this, std::move(finish));
+    });
+}
+
+// The picker already has the filenames. Read uncached tags separately from the
+// file and render workers so a large collection cannot delay reading or lookup.
+void Window::tagBooks(unsigned id, TagIndex tags) {
+    tagger.start([this, id, tags = std::move(tags)]() mutable {
+        auto cancelled = [this, id] { return index != id; };
+        tags.run(cancelled, [this, id](TagIndex::Batch batch, bool done) {
+            QMetaObject::invokeMethod(this, [this, id, batch = std::move(batch), done] {
+                if (index != id) return;
+                for (auto [row, labels] : batch)
+                    books[row].tags = labels;
+                tagging = !done;
+                if (mode == Library && filterTags)
+                    filter(true);
+                else if (libraryVisible())
+                    update();
+            });
         });
     });
 }
+
 void Window::notice(QString text, int duration) {
     message = text;
     toast.start(duration);
@@ -334,13 +390,25 @@ void Window::theme() {
     auto edit = pal;
     edit.setColor(QPalette::Base, Qt::transparent);
     input.setPalette(edit);
+    const auto style =
+        QString("QPushButton {color:%1; border:1px solid %2; background:%3; border-radius:6px;}"
+                "QPushButton:hover {border-color:%1;}"
+                "QPushButton:checked {color:white; background:#861236; border-color:#b21541;}")
+            .arg(fg.name(), dark ? "#484848" : "#d6cfd0", bg.name());
+    onlyPapers.setStyleSheet(style);
+    onlyTypst.setStyleSheet(style);
     lights();
     update();
 }
 void Window::arrange() {
-    if (mode == Library)
-        input.setGeometry(pickerInset + 46, 104, width() - 2 * pickerInset - 62, 46);
-    else if (navigator()) {
+    onlyPapers.setVisible(mode == Library);
+    onlyTypst.setVisible(mode == Library);
+    if (mode == Library) {
+        const int right = width() - pickerInset - 11;
+        onlyTypst.setGeometry(right - 68, 114, 68, 26);
+        onlyPapers.setGeometry(onlyTypst.x() - 74, 114, 68, 26);
+        input.setGeometry(pickerInset + 46, 104, onlyPapers.x() - pickerInset - 55, 46);
+    } else if (navigator()) {
         const auto box = navigatorBox();
         input.setGeometry(box.x() + 46, box.y() + 3, box.width() - 62, navigatorHeader - 9);
     } else if (prompting())
@@ -371,6 +439,7 @@ void Window::help() {
     };
     line("Esc", "Dismiss a panel or return to the PDF picker");
     line("o   t   M", "Library, chapters, marks");
+    line("#paper   #typst", "Filter the library by one tag or both");
     line("Ctrl-g", "Show file, page and zoom briefly");
     line("↑ ↓   Ctrl-n/p   ↵", "Choose a result and open it");
     line("j k   h l", "Scroll vertically or horizontally");

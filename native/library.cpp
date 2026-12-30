@@ -46,9 +46,11 @@ Settings Settings::load(const QString &directory) {
         s.lists << expand(v.toString());
     for (auto v : doc["collections"].toArray()) {
         auto path = v.toObject()["value"].toString();
-        if (!path.isEmpty())
-            s.collections.insert(v.toObject()["name"].toString().toCaseFolded(),
-                                 QDir(expand(path)).absolutePath());
+        if (path.isEmpty()) continue;
+        QDir dir(expand(path));
+        auto resolved = dir.canonicalPath();
+        s.collections.insert(v.toObject()["name"].toString().toCaseFolded(),
+                             resolved.isEmpty() ? dir.absolutePath() : resolved);
     }
     for (auto v : doc["keys"].toArray())
         s.keys.insert(v.toObject()["name"].toString(), v.toObject()["value"].toString());
@@ -76,7 +78,12 @@ QVector<Book> scan(const Settings &s) {
     auto books = appleScan(s);
 #else
     QVector<Book> books;
-    QStringList todo = s.roots;
+    QStringList todo;
+    for (const auto &root : s.roots) {
+        if (excludedRoot(root)) continue;
+        auto resolved = QDir(root).canonicalPath();
+        if (!resolved.isEmpty()) todo.append(resolved);
+    }
     QSet<QString> visited;
     while (!todo.isEmpty()) {
         auto dir = todo.takeLast();

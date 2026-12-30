@@ -62,7 +62,17 @@ UTF-8 text file with one PDF path per line. Relative paths resolve beside
 the list. Blank lines and lines starting with a hash are ignored.
 Another program can maintain these lists without running inside Leaflet.
 Use `:rescan` or Ctrl-r in the dashboard to refresh. An active idle dashboard
-checks every two minutes. Run the executable with `--list` to audit the catalog.
+checks every two minutes. Use `--list` for paths or `--list-tags` for tags and paths.
+
+Click the filters or type `#paper` and `#typst` in any order with a filename
+or collection. For example, `@papers #typst #paper sky` requires both tags.
+*Typst* requires an explicit creator or producer field in PDF properties or XMP.
+*Paper* is an estimate based on scholarly identifiers, publication metadata,
+the saved download source or a research outline. A multi-page file of up to 100
+pages filed as `papers/YYYY-title.pdf` also qualifies. Sparse metadata can
+leave a paper untagged. Leaflet reads the tags locally in the background.
+It caches only the labels and a fingerprint of the path, size and modification
+time. It never edits a PDF.
 
 Dictionary lookup checks the optional `reader.dictionary` glossary first
 (one word, a tab, then the definition per line). It then uses macOS Dictionary

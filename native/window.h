@@ -24,7 +24,7 @@ class DictionaryPanel : public QWidget {
 class Window : public QWidget {
     static constexpr int pickerInset = 16;
     static constexpr int navigatorHeader = 52, navigatorRow = 36, navigatorInset = 7;
-    enum Mode { Library, Contents, Marks, Reading, Command, Search, Password };
+    enum Mode { Library, Contents, Marks, Reading, Search, Password };
     Mode mode = Library, origin = Library;
     QString configDir, path, password, pendingPath, queuedFile;
     bool pendingOutline = false, queuedOutline = false;
@@ -97,6 +97,9 @@ class Window : public QWidget {
     QPointF position(QPointF point) const;
     int capacity() const;
     void save();
+    void commandPalette();
+    void runPaletteCommand(const QString &key);
+    void downloadReference();
     void load(bool automatic = false);
     void tagBooks(unsigned id, TagIndex tags);
     void lights();

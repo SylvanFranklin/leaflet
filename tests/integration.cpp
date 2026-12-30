@@ -1,4 +1,5 @@
 #include "window.h"
+#include "papers.h"
 #include "metadata.h"
 #include <QTest>
 #include <QPdfWriter>
@@ -409,6 +410,20 @@ class Smoke {
         put(base + "/node_modules_notes/Field.pdf", "sample");
         CHECK(QFile::link(base + "/node_modules/x", root + "/alias"));
         makePdf(path);
+        CHECK(Papers::resolve("arXiv:2510.23881v1").url == QUrl("https://arxiv.org/pdf/2510.23881v1"));
+        CHECK(Papers::resolve("Author. doi:10.1038/nature14539.").url.path().endsWith("nature14539"));
+        CHECK(Papers::resolve("A field guide to trees").search);
+        CHECK(!Papers::resolve("https://example.org/forest.pdf").metadata);
+        QFile source(path);
+        CHECK(source.open(QIODevice::ReadOnly));
+        auto bytes = source.readAll();
+        const auto folder = root + "/received";
+        CHECK(Papers::store(folder, "Not a paper", "<html>").isEmpty());
+        auto saved = Papers::store(folder, "../../Forest", bytes);
+        CHECK(!saved.isEmpty() && QFileInfo(saved).absolutePath() == folder);
+        CHECK(Papers::store(folder, "../../Forest", bytes) == saved);
+        put(saved, "keep this");
+        CHECK(Papers::store(folder, "../../Forest", bytes) != saved && QFileInfo(saved).size() == 9);
         put(root + "/raymarch/config.toml",
             ("[extensions.pdf]\npaths=['" + base + "','" + base + "/sub','" + base + "/node_modules/x','" +
              root + "/alias']\nexclude=['excluded']")
@@ -473,6 +488,17 @@ class Smoke {
             CHECK(w.input.width() > 600 && w.input.geometry().right() < w.onlyPapers.x());
             w.prefs.collections["notes"] = QFileInfo(base + "/sub").canonicalFilePath();
             w.input.setText("@notes dis");
+            w.commandPalette();
+            auto palette = w.findChild<QDialog *>("commands");
+            CHECK(palette);
+            auto field = palette->findChild<QLineEdit *>();
+            auto commands = palette->findChild<QListWidget *>();
+            CHECK(commands->count() >= 40);
+            field->setText("dwnld ppr");
+            CHECK(commands->currentItem() && commands->currentItem()->data(Qt::UserRole) == "download");
+            palette->grab().save("palette.png");
+            QTest::keyClick(field, Qt::Key_Escape);
+            CHECK(w.input.text() == "@notes dis");
             CHECK(w.matches.size() == 1);
             QTest::keyClick(&w.input, Qt::Key_D, Qt::ControlModifier);
             CHECK(w.dictionary.isVisible() && w.prefs.dark);
@@ -593,11 +619,25 @@ class Smoke {
             CHECK(w.framePage == 4 && !w.message.isEmpty());
         }
         libraryTags(root);
+        if (qEnvironmentVariableIsSet("LEAFLET_TEST_DOWNLOAD")) {
+            Window live;
+            live.show();
+            QTimer::singleShot(50, [] {
+                auto dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+                CHECK(dialog);
+                dialog->setTextValue("arXiv:2510.23881v1");
+                dialog->accept();
+            });
+            live.downloadReference();
+            CHECK(QTest::qWaitFor([&] { return !live.path.isEmpty(); }, 45000));
+            CHECK(live.path.startsWith(root + "/papers/") && live.r.pages == 70);
+        }
     }
 };
 int main(int argc, char **argv) {
     QTemporaryDir tmp;
     CHECK(tmp.isValid());
+    qputenv("HOME", tmp.path().toUtf8());
     qputenv("XDG_CONFIG_HOME", tmp.path().toUtf8());
     QApplication app(argc, argv);
     QStandardPaths::setTestModeEnabled(true);

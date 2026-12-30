@@ -148,9 +148,7 @@ void Window::prompt(Mode target) {
     mode = target;
     input.clear();
     input.setEchoMode(target == Password ? QLineEdit::Password : QLineEdit::Normal);
-    input.setPlaceholderText(target == Search     ? "Search document"
-                             : target == Password ? "Password"
-                                                  : "Command");
+    input.setPlaceholderText(target == Search ? "Search document" : "Password");
     input.show();
     input.setFocus();
     arrange();
@@ -169,7 +167,7 @@ void Window::accept() {
     else
         normal();
     if (target == Search) search(text);
-    if (target == Command) action(":" + text);
+
     if (target == Password) open(pendingPath, text, pendingOutline);
 }
 void Window::escape() {
@@ -219,10 +217,6 @@ void Window::action(QString key) {
         return;
     }
     if (prefs.keys.contains(key)) key = prefs.keys.value(key);
-    if (key == ":") {
-        prompt(Command);
-        return;
-    }
     int old = r.page;
     QByteArray output(16384, 0);
     auto data = key.toUtf8();
@@ -264,7 +258,7 @@ void Window::action(QString key) {
     } else if (op == "config")
         QDesktopServices::openUrl(QUrl::fromLocalFile(configDir + "/leaflet/config.toml"));
     else if (op == "unknown")
-        notice("Unknown command · :help");
+        notice("Unknown command · ⌘K");
     else if (!path.isEmpty()) {
         if (op == "jump" && old != r.page) {
             back << old;

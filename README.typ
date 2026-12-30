@@ -14,22 +14,36 @@ never scans `node_modules`. A blank query shows the newest modifications first.
 Type parts of the filename in any order. Use arrows or Ctrl-n/p and Return.
 Escape from a PDF returns to the picker. In the picker it clears the filter or resumes your document.
 
+== Commands and reference papers
+Press `⌘K` (`Ctrl-K` on Linux) in the library or reader. Type fragments of
+a command, select with arrows and press Return. Escape dismisses the palette.
+Commands that require a PDF are dimmed until one is open.
+
+Select a citation or point to a PDF link, then press `⌘⇧D` or choose
+*Download reference paper* in the palette. Check the suggested text and
+press Return. You can also enter an arXiv ID, DOI, title or direct HTTPS
+PDF URL. Title searches and DOIs go to OpenAlex. Choose an open PDF from
+the title matches. Direct links and arXiv IDs go to the document host.
+Leaflet checks the downloaded PDF before saving it in `~/papers` and opening
+it. The limit is 128 MiB. A different file with the same name gets a number.
+Find either collection with `@papers` or `@textbooks` in the library.
+
 == Reading
 #table(
   columns: (35%,65%), stroke: none, inset: 5pt,
   fill: (_,y) => if calc.even(y) { rgb("#f7edef") },
   [`j k h l` · `Ctrl-d/u`], [Scroll down, up, left, right or move half a screen.],
   [`J K` · Space · `Ctrl-f/b`], [Move by page. Counts work, for example `3J`.],
-  [`gg` · `G` · `42G` · `:42`], [Go to the first, last or specified page.],
+  [`gg` · `G` · `42G`], [Go to the first, last or specified page.],
   [`s` · `S` · `+` · `-`], [Fit the window width for reading, show the whole page, or adjust zoom. The `w` key also fits width.],
   [`o` · `t` · `M` · `[ ]`], [Open the library, float chapters or marks over the page, or step between chapters. Type to filter. Return jumps and Escape dismisses the panel.],
-  [`Ctrl-g` · `:info`], [Briefly show the filename, page and zoom. Reading has no permanent status bar.],
+  [`Ctrl-g`], [Briefly show the filename, page and zoom. Reading has no permanent status bar.],
   [`ma` · `'a` · `Ctrl-o/i`], [Set or recall mark a. Jump back or forward.],
   [`/` · `n N` · Escape], [Search document text, visit hits or return to the picker.],
   [`f` · `p`], [Type a link label to follow or preview. Press Return to jump from a preview or Escape to dismiss. Right-click an internal link to preview it.],
-  [`y` · `d` / `D` · `:define maple`], [Drag or double-click to select. Copy with `y`. Press `D` to look up the selection or type a word. Press Return to edit a lookup, `D` or Escape to dismiss it.],
-  [`i` / `I` · `F` · `:lights`], [Switch theme, toggle fullscreen or show the three macOS window buttons. The native window stays resizable with its title hidden.],
-  [`?` · `:open path` · `q`], [Show shortcuts, open a path or quit.],
+  [`y` · `d` / `D`], [Drag or double-click to select. Copy with `y`. Press `D` to look up the selection or type a word. Press Return to edit a lookup, `D` or Escape to dismiss it.],
+  [`i` / `I` · `F`], [Switch theme, toggle fullscreen or show the three macOS window buttons. The native window stays resizable with its title hidden.],
+  [`?` · `⌘O` · `q`], [Show shortcuts, open a path or quit.],
 )
 
 == Preferences
@@ -78,7 +92,7 @@ Search `@papers fluids` to limit matches to the named root. A list is a
 UTF-8 text file with one PDF path per line. Relative paths resolve beside
 the list. Blank lines and lines starting with a hash are ignored.
 Another program can maintain these lists without running inside Leaflet.
-Use `:rescan` or Ctrl-r in the dashboard to refresh. The idle dashboard checks every two minutes by default.
+Use *Rescan library* or Ctrl-r in the dashboard to refresh. The idle dashboard checks every two minutes by default.
 Set `refresh_seconds = 0` to disable polling. The initial query applies when
 entering the library. A reload preserves a search you have typed. Use `--list` for paths or `--list-tags` for tags and paths.
 

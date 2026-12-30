@@ -133,11 +133,11 @@ void Window::drawPicker(QPainter &p) {
     if (status.isEmpty()) {
         const bool outline = selected < matches.size() && books[matches[selected]].details.chapters;
         status = outline
-                     ? "↑ ↓   Move       ↵   Open       Ctrl+T   Chapters       :   Command       ?   Help"
-                     : "↑ ↓   Move       ↵   Open       :   Command       ?   Help";
+                     ? "↑ ↓   Move       ↵   Open       Ctrl+T   Chapters       ⌘K   Commands       ?   Help"
+                     : "↑ ↓   Move       ↵   Open       ⌘K   Commands       ?   Help";
         if (p.fontMetrics().horizontalAdvance(status) > w - 12)
             status = outline ? "↑ ↓ Move    ↵ Open    Ctrl+T Chapters    ? Help"
-                             : "↑ ↓ Move    ↵ Open    : Command    ? Help";
+                             : "↑ ↓ Move    ↵ Open    ⌘K Commands    ? Help";
     }
     label(p, {x + 6, height() - 49, w - 12, 48}, status);
 }
@@ -202,7 +202,7 @@ void Window::drawPrompt(QPainter &p) {
     const auto box = promptBox();
     if (!libraryVisible()) panel(p, box, palette());
     type(p, 15, palette().windowText().color(), QFont::DemiBold);
-    label(p, {box.x() + 15, box.y(), 18, box.height()}, mode == Command ? ":" : mode == Search ? "/" : "*");
+    label(p, {box.x() + 15, box.y(), 18, box.height()}, mode == Search ? "/" : "*");
 }
 
 void DictionaryPanel::paintEvent(QPaintEvent *) {

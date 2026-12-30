@@ -52,6 +52,8 @@ Window::Window()
         auto *binding = new QShortcut(key, this);
         connect(binding, &QShortcut::activated, this, callback);
     };
+    shortcut(QKeySequence("Ctrl+K"), [this] { commandPalette(); });
+    shortcut(QKeySequence("Ctrl+Shift+D"), [this] { downloadReference(); });
     shortcut(QKeySequence::Open, [this] {
 #ifndef Q_OS_MACOS
         if (mode == Reading) {
@@ -174,6 +176,13 @@ void Window::save() {
 
 void Window::load(bool automatic) {
     auto s = Settings::load(configDir);
+    for (QString name : {"papers", "textbooks"}) {
+        if (!s.collections.contains(name)) {
+            const auto folder = QDir::home().filePath(name);
+            s.collections.insert(name, folder);
+            if (QDir(folder).exists() && !s.roots.contains(folder)) s.roots.append(folder);
+        }
+    }
     if (!s.warning.isEmpty()) {
         notice(s.warning);
         if (index != 0) return;
@@ -534,6 +543,7 @@ void Window::help() {
         label->setFont(readerFont());
         layout->addRow(label, new QLabel(info));
     };
+    line("⌘K   ⌘⇧D", "Command palette, download reference");
     line("Esc", "Dismiss a panel or return to the PDF picker");
     line("o   t   M", "Library, chapters, marks");
     line("#paper #typst #outline #locked", "Combine tags to filter the library");
@@ -543,7 +553,7 @@ void Window::help() {
     line("j k   h l", "Scroll vertically or horizontally");
     line("J K   Space", "Next or previous page, advance");
     line("Ctrl-d/u   Ctrl-f/b", "Half screen, full page");
-    line("gg   G   42G   :42", "First, last, or numbered page");
+    line("gg   G   42G", "First, last, or numbered page");
     line("Ctrl-o/i", "Jump back or forward");
     line("f   p   ↵", "Follow a link, preview it, jump from preview");
     line("[   ]", "Previous or next chapter");
@@ -552,9 +562,7 @@ void Window::help() {
     line("s   S", "Fit page width or show the whole page");
     line("+ −   zz", "Zoom in or out, center vertically");
     line("y   d / D", "Copy selection or toggle dictionary");
-    line("i / I   F   :lights", "Switch theme, fullscreen, window buttons");
-    line(":config   :reload", "Edit or reload preferences");
-    line(":open path   :rescan", "Open a file or refresh library");
+    line("i / I   F", "Switch theme, fullscreen");
     line("?   q", "Help or quit");
     dialog->show();
 }

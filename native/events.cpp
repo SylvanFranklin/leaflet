@@ -55,10 +55,6 @@ bool Window::eventFilter(QObject *obj, QEvent *event) {
                 arrange();
                 return true;
             }
-            if (k->text() == ":" && input.text().isEmpty()) {
-                prompt(Command);
-                return true;
-            }
             if (k->text() == "?" && input.text().isEmpty()) {
                 help();
                 return true;

@@ -84,6 +84,13 @@ bool Window::eventFilter(QObject *obj, QEvent *event) {
     return QWidget::eventFilter(obj, event);
 }
 void Window::keyPressEvent(QKeyEvent *e) {
+    // AppKit can deliver key presses before Qt has an active shortcut
+    // window. Accept document numbers here, including from child editors.
+    if ((e->modifiers() & ~Qt::KeypadModifier) == Qt::ControlModifier && e->key() >= Qt::Key_1 &&
+        e->key() <= Qt::Key_9) {
+        switchTab(e->key() - Qt::Key_1);
+        return;
+    }
     if (!commands.isHidden()) return;
     if (!dictionary.isHidden()) {
         if (e->key() == Qt::Key_Escape || e->key() == Qt::Key_D) closeDictionary();

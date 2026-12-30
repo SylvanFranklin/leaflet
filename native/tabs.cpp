@@ -120,10 +120,6 @@ void Window::setupTabs() {
             switchTab(i);
     });
     connect(&tabBar, &QTabBar::tabCloseRequested, this, &Window::closeTab);
-    for (int i = 0; i < 9; ++i) {
-        auto key = QKeySequence(Qt::CTRL | Qt::Key(Qt::Key_1 + i));
-        connect(new QShortcut(key, this), &QShortcut::activated, this, [this, i] { switchTab(i); });
-    }
     connect(new QShortcut(QKeySequence::Close, this), &QShortcut::activated, this, [this] {
         if (tabs.isEmpty())
             close();

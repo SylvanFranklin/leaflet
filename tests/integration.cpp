@@ -230,6 +230,12 @@ class Smoke {
         QTest::keyClick(&w.input, Qt::Key_Return);
         WAIT(w.mode == Window::Reading && !w.opening && w.framePage == 1);
         CHECK(w.tab->path.endsWith(".pdf") && w.frameDark);
+        // A file-open event can precede native window activation on macOS.
+        // Document numbers should work even before Qt routes other shortcuts.
+        QTest::keyClick(&w, Qt::Key_1, Qt::ControlModifier);
+        CHECK(Document::isDjVu(w.tab->path) && w.tabBar.currentIndex() == 0);
+        QTest::keyClick(&w, Qt::Key_2, Qt::ControlModifier | Qt::KeypadModifier);
+        CHECK(w.tab->path.endsWith(".pdf") && w.tabBar.currentIndex() == 1);
     }
     static void documentTabs(const QString &root) {
         const auto dir = QDir(root).canonicalPath() + "/Tabs";

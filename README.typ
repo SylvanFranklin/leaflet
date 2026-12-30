@@ -3,9 +3,13 @@
 #set par(leading: 0.55em)
 #let wine = rgb("#991638")
 #show heading: it => text(fill: wine, it)
-#grid(columns: (1.9cm,1fr), gutter: 8pt, align: horizon,
+#grid(columns: (1.9cm,1fr,auto), gutter: 8pt, align: horizon,
   image("assets/leaflet.png",width: 1.9cm),
-  [#text(size: 26pt, weight: "bold")[Leaflet] #linebreak() A keyboard-driven PDF and DjVu reader])
+  [#text(size: 26pt, weight: "bold")[Leaflet] #linebreak() A keyboard-driven PDF and DjVu reader],
+  align(right, text(fill: wine)[
+    #link("https://cdn.jsdelivr.net/gh/SylvanFranklin/leaflet@c2d809ecb265bde48a869c4915374606b75142a5/assets/leaflet.mp4")[Watch the 15-second trailer] #linebreak()
+    #link("https://github.com/SylvanFranklin/leaflet")[GitHub] · #link("https://tangled.org/sylvan.tngl.sh/leaflet")[Tangled]
+  ]))
 #v(4pt)
 Open a PDF or DjVu file (`.djvu`, `.djv`) from the picker, by dropping it into Leaflet or from the command line.
 On a Mac, use `open -a Leaflet "My Book.pdf"`. The library reads Raymarch’s

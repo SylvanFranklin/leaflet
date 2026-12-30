@@ -4,6 +4,12 @@
 
 A keyboard-driven PDF and DjVu reader for macOS and Linux. Search your library by filename, open papers in tabs, and preview a citation without losing your place. Each tab remembers its page, zoom, marks, and search results.
 
+[Watch the 15-second trailer][trailer] · [Download MP4](https://raw.githubusercontent.com/SylvanFranklin/leaflet/main/assets/leaflet.mp4) · [GitHub](https://github.com/SylvanFranklin/leaflet) · [Tangled](https://tangled.org/sylvan.tngl.sh/leaflet)
+
+[![Leaflet showing Wave Forms in a second tab, with the Command-T shortcut below the page](assets/trailer.png)][trailer]
+
+[trailer]: https://cdn.jsdelivr.net/gh/SylvanFranklin/leaflet@c2d809ecb265bde48a869c4915374606b75142a5/assets/leaflet.mp4
+
 ## Reading
 
 Drop a document into Leaflet or press `o` to search your library. Type parts of the filename in any order and press Return to open a match.

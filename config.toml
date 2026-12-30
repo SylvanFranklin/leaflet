@@ -1,14 +1,23 @@
-# Reload in Leaflet with :reload
+# Saves apply automatically. Validate with leaflet --check-config.
+[window]
+width = 960           # 490..16384
+height = 760          # 360..16384
+fullscreen = false
+
+
 [reader]
+resume = true         # restore the last page when reopening a PDF
 traffic_lights = false
 dark = true
 fit = "page"          # page or width
-zoom = 100            # percent of the chosen fit
-scroll_step = 60
-cache_mib = 128       # decoded image cache
+zoom = 100            # 20..800 percent of the chosen fit
+scroll_step = 60      # 1..2000
+cache_mib = 128       # 32..2048 decoded image cache
 # dictionary = "~/Documents/glossary.tsv"  # word, tab, definition
 
 [library]
+query = ""            # initial filter, e.g. "@papers #outline"
+refresh_seconds = 120 # idle library refresh, 0 disables it
 raymarch = true       # inherit [extensions.pdf] paths and exclude
 paths = []            # additional roots
 exclude = []          # extra folder names, node_modules is always skipped

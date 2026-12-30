@@ -44,7 +44,7 @@ Window::Window()
     setWindowIcon(QIcon(logo));
     setFont(readerFont());
     setMinimumSize(490, 360);
-    resize(960, 760);
+
     setAcceptDrops(true);
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
@@ -123,10 +123,23 @@ Window::Window()
     list(Library);
     connect(&refresh, &QTimer::timeout, this, [this] {
         if (mode == Library && dictionary.isHidden() && isActiveWindow() && !scanning &&
-            input.text().isEmpty())
+            input.text() == prefs.query)
             load();
     });
-    refresh.start(120000);
+    // Editors commonly save by renaming a new file over the watched inode.
+    auto watcher = new QFileSystemWatcher(this);
+    auto reload = new QTimer(this);
+    reload->setSingleShot(true);
+    reload->setInterval(250);
+    watcher->addPath(configDir + "/leaflet");
+    watcher->addPath(configFile);
+    connect(watcher, &QFileSystemWatcher::fileChanged, reload, qOverload<>(&QTimer::start));
+    connect(watcher, &QFileSystemWatcher::directoryChanged, reload, qOverload<>(&QTimer::start));
+    connect(reload, &QTimer::timeout, this, [this, watcher, configFile] {
+        if (!QFileInfo(configFile).isFile()) return;
+        if (!watcher->files().contains(configFile)) watcher->addPath(configFile);
+        load(true);
+    });
 }
 Window::~Window() {
     save();
@@ -159,13 +172,21 @@ void Window::save() {
     history.sync();
 }
 
-void Window::load() {
+void Window::load(bool automatic) {
     auto s = Settings::load(configDir);
     if (!s.warning.isEmpty()) {
         notice(s.warning);
         if (index != 0) return;
     }
+    if (automatic && s.effective == prefs.effective) return;
     if (index == 0 || sender() != &refresh) {
+        if (index == 0 || s.windowSize != prefs.windowSize) resize(s.windowSize);
+        if (s.fullscreen != prefs.fullscreen)
+            setWindowState(s.fullscreen ? windowState() | Qt::WindowFullScreen
+                                        : windowState() & ~Qt::WindowFullScreen);
+        if (s.refreshSeconds) refresh.start(s.refreshSeconds * 1000);
+        else refresh.stop();
+        if (mode == Library && input.text() == prefs.query) input.setText(s.query);
         prefs = s;
         r.step = prefs.step;
         r.fit_width = prefs.width;
@@ -174,6 +195,7 @@ void Window::load() {
         theme();
         lights();
     }
+    if (automatic) render();
     scanning = true;
     auto id = ++index;
     files.clear();
@@ -317,7 +339,7 @@ void Window::open(QString file, QString secret, bool showOutline) {
             r.step = prefs.step;
             r.fit_width = prefs.width;
             history.beginGroup(identity(path));
-            r.page = qBound(1, history.value("page", 1).toInt(), count);
+            r.page = prefs.resume ? qBound(1, history.value("page", 1).toInt(), count) : 1;
             history.beginGroup("marks");
             for (auto k : history.childKeys())
                 marks.insert(k, history.value(k).toInt());

@@ -8,6 +8,12 @@ priv struct Pair {
 
 @derive(std.Json)
 priv struct Preferences {
+    pub window_width: i64
+    pub window_height: i64
+    pub fullscreen: bool
+    pub resume: bool
+    pub query: str
+    pub refresh_seconds: i64
     pub dark: bool
     pub lights: bool
     pub width: bool
@@ -57,9 +63,63 @@ priv fn parse_settings(data: [u8], file: str, mut warning: str) -> toml.Value {
     }
 }
 
+priv fn validate(doc: toml.Value) -> str {
+    let .Table(sections) = doc else { return "Expected a table" }
+    for section in sections {
+        let name = section.key
+        let .Table(entries) = section.value else { return "Expected table [$name]" }
+        if name != "reader" && name != "library" && name != "window" && name != "collections" && name != "keys" {
+            return "Unknown table [$name]"
+        }
+        for item in entries {
+            let key = item.key
+            let field = "$name.$key"
+            if name == "collections" || name == "keys" {
+                if item.value is .Str(value) && !value.trim().is_empty() && !key.trim().is_empty() { continue }
+                return "Expected nonempty names and strings in [$name]"
+            }
+            match field {
+                "reader.dark" | "reader.traffic_lights" | "reader.resume" | "window.fullscreen" | "library.raymarch" => {
+                    if section.value.get_bool(key).is_none() { return "Expected boolean for $field" }
+                }
+                "reader.dictionary" | "library.query" => {
+                    if section.value.get_str(key).is_none() { return "Expected string for $field" }
+                }
+                "reader.fit" => {
+                    let fit = section.value.get_str(key) ?? ""
+                    if fit != "page" && fit != "width" { return "Expected page or width for $field" }
+                }
+                "library.paths" | "library.exclude" | "library.lists" => {
+                    let .Array(items) = item.value else { return "Expected array for $field" }
+                    for entry in items {
+                        if entry is .Str(value) && !value.trim().is_empty() { continue }
+                        return "Expected nonempty strings in $field"
+                    }
+                }
+                _ => {
+                    let (low, high): (i64, i64) = match field {
+                        "reader.zoom" => (20, 800)
+                        "reader.scroll_step" => (1, 2000)
+                        "reader.cache_mib" => (32, 2048)
+                        "window.width" => (490, 16384)
+                        "window.height" => (360, 16384)
+                        "library.refresh_seconds" => (0, 86400)
+                        _ => { return "Unknown setting $field" }
+                    }
+                    let n = section.value.get_int(key) ?? -1
+                    if n < low || n > high { return "Expected integer $low..$high for $field" }
+                }
+            }
+        }
+    }
+    ""
+}
+
 priv fn settings(local: [u8], raymarch: [u8]) -> Preferences {
     let warning = ""
     let doc = parse_settings(local, "leaflet/config.toml", mut warning)
+    if warning.is_empty() { warning = validate(doc) }
+    let window = doc.get_table("window") ?? .Table([])
     let reader = doc.get_table("reader") ?? .Table([])
     let library = doc.get_table("library") ?? .Table([])
     let roots = strings(library, "paths")
@@ -81,6 +141,12 @@ priv fn settings(local: [u8], raymarch: [u8]) -> Preferences {
         if !item.value.is_empty() { roots.push(item.value.clone()) }
     }
     Preferences {
+        window_width: window.get_int("width") ?? 960,
+        window_height: window.get_int("height") ?? 760,
+        fullscreen: window.get_bool("fullscreen") ?? false,
+        resume: reader.get_bool("resume") ?? true,
+        query: library.get_str("query") ?? "",
+        refresh_seconds: library.get_int("refresh_seconds") ?? 120,
         dark: reader.get_bool("dark") ?? true,
         lights: reader.get_bool("traffic_lights") ?? true,
         width: (reader.get_str("fit") ?? "page") == "width",
@@ -99,7 +165,7 @@ pub fn read_settings(local: [u8], raymarch: [u8], mut dst: [u8]) -> u64 {
 }
 
 test "combine folders without forwarding unrelated Raymarch settings" {
-    let p = settings("[reader]\nzoom=1234\n[collections]\nnotes='~/Notes'", "[extensions.pdf]\npaths=['~']\nexclude=[]")
+    let p = settings("[reader]\nzoom=800\n[collections]\nnotes='~/Notes'", "[extensions.pdf]\npaths=['~']\nexclude=[]")
     assert p.warning.is_empty()
     assert p.roots.len() == 2 && p.roots[0] == "~"
     assert p.zoom == 800
@@ -113,4 +179,12 @@ test "invalid TOML reports location and disabling Raymarch keeps custom roots" {
     let custom = settings("[library]\nraymarch=false\npaths=['/abc']", "[broken")
     assert custom.warning.is_empty()
     assert custom.roots.len() == 1
+}
+
+test "reject typos, invalid ranges and mixed path arrays" {
+    assert settings("[reader]\nzoom=801", "").warning.contains("reader.zoom")
+    assert settings("[reader]\nfit='big'", "").warning.contains("reader.fit")
+    assert settings("[library]\npaths=['~',1]", "").warning.contains("library.paths")
+    assert settings("[window]\nfullscren=true", "").warning.contains("fullscren")
+    assert settings("[keys]\nx=1", "").warning.contains("keys")
 }

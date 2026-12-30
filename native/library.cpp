@@ -38,6 +38,13 @@ Settings Settings::load(const QString &directory) {
     }
     auto doc = QJsonDocument::fromJson(QByteArray::fromRawData(buf.constData(), n)).object();
     if (!doc["warning"].toString().isEmpty()) s.warning = doc["warning"].toString();
+    if (!s.warning.isEmpty()) return s;
+    s.effective = doc;
+    s.windowSize = QSize(doc["window_width"].toInt(), doc["window_height"].toInt());
+    s.fullscreen = doc["fullscreen"].toBool();
+    s.resume = doc["resume"].toBool();
+    s.refreshSeconds = doc["refresh_seconds"].toInt();
+    s.query = doc["query"].toString();
     for (auto v : doc["roots"].toArray())
         s.roots << expand(v.toString());
     for (auto v : doc["exclude"].toArray())

@@ -33,17 +33,34 @@ Escape from a PDF returns to the picker. In the picker it clears the filter or r
 )
 
 == Preferences
-Leaflet creates `~/.config/leaflet/config.toml` on first launch. Use `:config`
-to open it and `:reload` to apply edits. Set `traffic_lights = false` under
-`[reader]` to keep the macOS controls hidden. The default theme uses white monospace text on black. Set `dark = false` for light mode. Both files follow `XDG_CONFIG_HOME` when set. Reading positions
-and marks are stored separately in the application data directory.
-Runtime toggles leave the TOML file untouched.
+Edit `~/.config/leaflet/config.toml` with any text editor. Leaflet watches saves,
+including file replacements. Invalid edits leave the running settings intact.
+The following commands work without a display.
+
+```sh
+leaflet --init-config     # create the file if missing
+leaflet --default-config  # print every option with examples
+leaflet --check-config    # validate the file, exit 1 on errors
+leaflet --dump-config     # parsed settings as JSON, including inherited roots
+```
+Use `XDG_CONFIG_HOME` to select another config directory for Leaflet and Raymarch.
+The checker verifies TOML, names, types and ranges. It does not test whether paths
+exist or run key bindings. Window dimensions apply at startup and when changed.
+Set `reader.resume = false` to start each PDF on page one. Positions and marks stay
+in the application data directory. Runtime toggles leave TOML untouched.
 
 #pagebreak()
 = Extending the dashboard
 
 ```toml
+[window]
+width = 1100
+height = 800
+fullscreen = false
+
 [library]
+query = "@papers #outline"
+refresh_seconds = 120
 raymarch = true
 paths = ["~/Books"]
 exclude = ["build"]
@@ -61,8 +78,9 @@ Search `@papers fluids` to limit matches to the named root. A list is a
 UTF-8 text file with one PDF path per line. Relative paths resolve beside
 the list. Blank lines and lines starting with a hash are ignored.
 Another program can maintain these lists without running inside Leaflet.
-Use `:rescan` or Ctrl-r in the dashboard to refresh. An active idle dashboard
-checks every two minutes. Use `--list` for paths or `--list-tags` for tags and paths.
+Use `:rescan` or Ctrl-r in the dashboard to refresh. The idle dashboard checks every two minutes by default.
+Set `refresh_seconds = 0` to disable polling. The initial query applies when
+entering the library. A reload preserves a search you have typed. Use `--list` for paths or `--list-tags` for tags and paths.
 
 Click the filters or combine tags with a filename or collection.
 Try `@papers #typst #paper #outline sky`. *Outline* counts jump targets,

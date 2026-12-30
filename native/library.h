@@ -31,7 +31,11 @@ struct Settings {
     bool dark = true, lights = true, width = false;
     int step = 60, zoom = 100, cache = 128;
     QMap<QString, QString> keys;
-    QString dictionary, warning;
+    QSize windowSize{960, 760};
+    bool fullscreen = false, resume = true;
+    int refreshSeconds = 120;
+    QString dictionary, warning, query;
+    QJsonObject effective;
     static Settings load(const QString &directory);
 };
 QVector<Book> scan(const Settings &settings);

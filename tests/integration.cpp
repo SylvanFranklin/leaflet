@@ -382,6 +382,24 @@ class Smoke {
 
   public:
     static void run(QString root) {
+        {
+            const auto config = root + "/leaflet/config.toml";
+            put(config, "[window]\nwidth=720\n[library]\nraymarch=false\nquery='#paper'\nrefresh_seconds=0");
+            Window w;
+            CHECK(w.width() == 720 && !w.refresh.isActive() && w.input.text() == "#paper");
+            w.input.setText("my search");
+            QSaveFile replacement(config);
+            CHECK(replacement.open(QIODevice::WriteOnly));
+            replacement.write("[reader]\nzoom=130\nresume=false\n[library]\nraymarch=false");
+            CHECK(replacement.commit());
+            WAIT(w.r.zoom == 130);
+            CHECK(!w.prefs.resume && w.refresh.isActive() && w.input.text() == "my search");
+            put(config, "[reader]\nzoom='oops'");
+            WAIT(w.message.contains("reader.zoom"));
+            CHECK(w.r.zoom == 130);
+            put(config, "[reader]\nzoom=150\n[library]\nraymarch=false");
+            WAIT(w.r.zoom == 150);
+        }
         auto base = root + "/Books";
         auto path = base + "/Forest.PDF";
         put(base + "/sub/Distant.pdf", "sample");

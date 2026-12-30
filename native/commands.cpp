@@ -106,7 +106,7 @@ void Window::list(Mode target) {
     }
     if (!keepQuery) {
         QSignalBlocker block(input);
-        input.clear();
+        input.setText(target == Library ? prefs.query : QString());
     }
     input.setEchoMode(QLineEdit::Normal);
     input.setPlaceholderText(target == Library    ? "Find a PDF…"

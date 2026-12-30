@@ -97,7 +97,7 @@ class Window : public QWidget {
     QPointF position(QPointF point) const;
     int capacity() const;
     void save();
-    void load();
+    void load(bool automatic = false);
     void tagBooks(unsigned id, TagIndex tags);
     void lights();
     void theme();

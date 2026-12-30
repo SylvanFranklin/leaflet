@@ -1,0 +1,116 @@
+namespace leaflet
+
+@derive(std.Json)
+priv struct Pair {
+    pub name: str
+    pub value: str
+}
+
+@derive(std.Json)
+priv struct Preferences {
+    pub dark: bool
+    pub lights: bool
+    pub width: bool
+    pub zoom: i64
+    pub step: i64
+    pub cache: i64
+    pub dictionary: str
+    pub roots: Vec<str>
+    pub exclude: Vec<str>
+    pub lists: Vec<str>
+    pub collections: Vec<Pair>
+    pub keys: Vec<Pair>
+    pub warning: str
+}
+
+priv fn strings(table: toml.Value, name: str) -> Vec<str> {
+    let values = table.get_array(name) ?? []
+    let out: Vec<str> = []
+    for value in values {
+        if value is .Str(s) && !s.is_empty() { out.push(s.clone()) }
+    }
+    out
+}
+
+priv fn pairs(table: toml.Value, name: str) -> Vec<Pair> {
+    let out: Vec<Pair> = []
+    let .Some(.Table(entries)) = table.get_table(name) else { return out }
+    for item in entries {
+        if item.value is .Str(value) {
+            out.push(Pair { name: item.key.clone(), value: value.clone() })
+        }
+    }
+    out
+}
+
+priv fn parse_settings(data: [u8], file: str, mut warning: str) -> toml.Value {
+    let empty = toml.Value.Table([])
+    let text = std.text.from_utf8_slice(data) ?? {
+        warning = "Invalid UTF-8 in $file"
+        return empty
+    }
+    toml.parse(text) catch {
+        toml.Error { line, col, msg, offset: _ } => {
+            warning = "$file at $line:$col · $msg"
+            empty
+        }
+    }
+}
+
+priv fn settings(local: [u8], raymarch: [u8]) -> Preferences {
+    let warning = ""
+    let doc = parse_settings(local, "leaflet/config.toml", mut warning)
+    let reader = doc.get_table("reader") ?? .Table([])
+    let library = doc.get_table("library") ?? .Table([])
+    let roots = strings(library, "paths")
+    let skip = strings(library, "exclude")
+    skip.push("node_modules")
+    if library.get_bool("raymarch") ?? true {
+        let ray = parse_settings(raymarch, "raymarch/config.toml", mut warning)
+        let extensions = ray.get_table("extensions") ?? .Table([])
+        let pdf = extensions.get_table("pdf") ?? .Table([])
+        if pdf.get_array("paths").is_none() {
+            roots.push("~/Documents")
+            roots.push("~/Downloads")
+        }
+        for path in strings(pdf, "paths") { roots.push(path.clone()) }
+        for item in strings(pdf, "exclude") { skip.push(item.clone()) }
+    }
+    let collections = pairs(doc, "collections")
+    for item in collections {
+        if !item.value.is_empty() { roots.push(item.value.clone()) }
+    }
+    Preferences {
+        dark: reader.get_bool("dark") ?? false,
+        lights: reader.get_bool("traffic_lights") ?? true,
+        width: (reader.get_str("fit") ?? "page") == "width",
+        zoom: std.num.clamp(reader.get_int("zoom") ?? 100, 20, 800),
+        step: std.num.clamp(reader.get_int("scroll_step") ?? 60, 1, 2000),
+        cache: std.num.clamp(reader.get_int("cache_mib") ?? 128, 32, 2048),
+        dictionary: reader.get_str("dictionary") ?? "",
+        roots, exclude: skip, lists: strings(library, "lists"),
+        collections, keys: pairs(doc, "keys"), warning
+    }
+}
+
+@export("leaf_settings")
+pub fn read_settings(local: [u8], raymarch: [u8], mut dst: [u8]) -> u64 {
+    write_result(std.json.encode(settings(local, raymarch)), mut dst)
+}
+
+test "combine folders without forwarding unrelated Raymarch settings" {
+    let p = settings("[reader]\nzoom=1234\n[collections]\nnotes='~/Notes'", "[extensions.pdf]\npaths=['~']\nexclude=[]")
+    assert p.warning.is_empty()
+    assert p.roots.len() == 2 && p.roots[0] == "~"
+    assert p.zoom == 800
+    assert p.exclude.contains("node_modules")
+    assert p.collections[0].name == "notes"
+}
+
+test "invalid TOML reports location and disabling Raymarch keeps custom roots" {
+    let p = settings("[broken", "")
+    assert p.warning.contains("leaflet/config.toml")
+    let custom = settings("[library]\nraymarch=false\npaths=['/abc']", "[broken")
+    assert custom.warning.is_empty()
+    assert custom.roots.len() == 1
+}

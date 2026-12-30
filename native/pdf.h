@@ -4,10 +4,23 @@
 #include <QString>
 #include <mupdf/fitz.h>
 
-struct Chapter { QString title; int page; };
-struct Link { QRectF box; int page; QString url; };
-struct Selection { QString text; QVector<QRectF> boxes; };
-struct PageInfo { QSizeF size; QVector<Link> links; };
+struct Chapter {
+    QString title;
+    int page;
+};
+struct Link {
+    QRectF box;
+    int page;
+    QString url;
+};
+struct Selection {
+    QString text;
+    QVector<QRectF> boxes;
+};
+struct PageInfo {
+    QSizeF size;
+    QVector<Link> links;
+};
 
 // One instance per worker. No fitz pointer crosses a thread boundary.
 class Pdf {
@@ -22,7 +35,8 @@ class Pdf {
     Entry cache[3]{};
     void drop(Entry &);
     Entry &load(int page, bool text);
-public:
+
+  public:
     explicit Pdf(const QString &file, const QString &password = {});
     ~Pdf();
     Pdf(const Pdf &) = delete;

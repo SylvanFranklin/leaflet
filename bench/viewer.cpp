@@ -1,0 +1,60 @@
+#include "window.h"
+#include <algorithm>
+
+// Exercise the same async path and raster cache as a keypress, with a private
+// state directory. Timings end when an image is ready, before presentation.
+class ViewerBenchmark {
+  public:
+    static int run(QString file) {
+        QElapsedTimer timer;
+        auto wait = [&](Window &window, int page) {
+            while (window.framePage != page && timer.elapsed() < 15000)
+                QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 5);
+            if (window.framePage != page) qFatal("No raster received for page %d", page);
+            return timer.nsecsElapsed() / 1e6;
+        };
+        Window w;
+        w.resize(1100, 900);
+        w.show();
+        timer.start();
+        w.open(file);
+        printf("First page ready %.2f ms\n", wait(w, 1));
+        if (w.r.pages < 2) return 0;
+        w.action("J");
+        timer.restart();
+        wait(w, 2);
+        QVector<double> measurements;
+        for (int i = 0; i < 100; ++i) {
+            timer.restart();
+            w.action(i % 2 ? "J" : "K");
+            measurements << wait(w, i % 2 ? 2 : 1);
+        }
+        std::sort(measurements.begin(), measurements.end());
+        printf("Cached switch median %.3f ms, p95 %.3f ms, raster cache %.1f MiB\n", measurements[49],
+               measurements[94], w.images.totalCost() / 1024.);
+        QByteArray catalog;
+        for (int i = 0; i < 10000; i++) {
+            catalog += "research paper " + QByteArray::number(i) + " on reading";
+            catalog += '\0';
+        }
+        timer.restart();
+        for (int i = 0; i < 100; i++)
+            ranked(catalog, 10000, "rsch " + QString::number(i));
+        printf("10k filename search mean %.3f ms\n", timer.nsecsElapsed() / 1e8);
+        return 0;
+    }
+};
+int main(int argc, char **argv) {
+    QTemporaryDir tmp;
+    if (!tmp.isValid() || argc != 2) return 1;
+    qputenv("XDG_CONFIG_HOME", tmp.path().toUtf8());
+    QDir().mkpath(tmp.path() + "/leaflet");
+    QFile prefs(tmp.path() + "/leaflet/config.toml");
+    if (!prefs.open(QIODevice::WriteOnly)) return 2;
+    prefs.write("[library]\nraymarch=false\n");
+    prefs.close();
+    QApplication app(argc, argv);
+    QStandardPaths::setTestModeEnabled(true);
+    app.setApplicationName("LeafletBench-" + QFileInfo(tmp.path()).fileName());
+    return ViewerBenchmark::run(app.arguments()[1]);
+}

@@ -3,6 +3,7 @@ namespace leaflet
 // Small pages are cheap enough to retain whole. For high zoom or very long
 // sheets, align the backing rectangle to a grid and overscan by one cell.
 @repr(C)
+@derive(Copy)
 pub struct Raster {
     pub width: i64
     pub height: i64

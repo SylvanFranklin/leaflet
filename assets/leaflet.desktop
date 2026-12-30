@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Leaflet
+GenericName=PDF Reader
+Exec=leaflet %f
+Icon=leaflet
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;

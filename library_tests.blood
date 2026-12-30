@@ -6,3 +6,9 @@ test "unordered search tokens and word bonuses" {
     assert score("zzz", "red sky") == -1
     assert score(" ", "red sky") == 0
 }
+
+test "Unicode matches use whole characters" {
+    assert score("é", "Ã©") == -1
+    assert score("éc", "école") > 0
+    assert score("📚", "new 📚") > 0
+}

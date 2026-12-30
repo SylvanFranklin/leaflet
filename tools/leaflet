@@ -1,0 +1,3 @@
+#!/bin/sh
+# Start from the bundle so Qt resolves its Cocoa plugin and embedded resources.
+exec "$HOME/Applications/Leaflet.app/Contents/MacOS/Leaflet" "$@"

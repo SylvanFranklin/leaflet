@@ -11,7 +11,7 @@ void trafficLights(QWidget *widget, bool visible) {
 QString appleDefinition(QString word) {
     @autoreleasepool {
         auto text = word.toNSString();
-        auto result = DCSCopyTextDefinition(nullptr, (__bridge CFStringRef)text, CFRangeMake(0,text.length));
+        auto result = DCSCopyTextDefinition(nullptr, (__bridge CFStringRef)text, CFRangeMake(0, text.length));
         return result ? QString::fromNSString(CFBridgingRelease(result)) : QString();
     }
 }
@@ -19,22 +19,29 @@ QString appleDefinition(QString word) {
 QVector<Book> appleScan(const Settings &s) {
     QVector<Book> result;
     @autoreleasepool {
-        auto keys = @[NSURLContentModificationDateKey, NSURLIsRegularFileKey, NSURLFileSizeKey];
+        auto keys = @[ NSURLContentModificationDateKey, NSURLIsRegularFileKey, NSURLFileSizeKey ];
         auto options = NSDirectoryEnumerationSkipsHiddenFiles | NSDirectoryEnumerationSkipsPackageDescendants;
-        for (const auto &root: s.roots) {
+        for (const auto &root : s.roots) {
             if (excludedRoot(root)) continue;
-            auto walk = [NSFileManager.defaultManager enumeratorAtURL:[NSURL fileURLWithPath:root.toNSString()]
-                includingPropertiesForKeys:keys options:options errorHandler:nil];
-            for (NSURL *file in walk) @autoreleasepool {
-                auto name = QString::fromNSString(file.lastPathComponent);
-                if (s.skip.contains(name)) { [walk skipDescendants]; continue; }
-                if (!name.endsWith(".pdf",Qt::CaseInsensitive) || name.size()==4) continue;
-                NSDictionary *values = [file resourceValuesForKeys:keys error:nil];
-                if (![values[NSURLIsRegularFileKey] boolValue]) continue;
-                result.append({name.chopped(4),QString::fromNSString(file.path),
-                    [values[NSURLContentModificationDateKey] timeIntervalSince1970],
-                    [values[NSURLFileSizeKey] longLongValue]});
-            }
+            auto walk =
+                [NSFileManager.defaultManager enumeratorAtURL:[NSURL fileURLWithPath:root.toNSString()]
+                                   includingPropertiesForKeys:keys
+                                                      options:options
+                                                 errorHandler:nil];
+            for (NSURL *file in walk)
+                @autoreleasepool {
+                    auto name = QString::fromNSString(file.lastPathComponent);
+                    if (s.skip.contains(name)) {
+                        [walk skipDescendants];
+                        continue;
+                    }
+                    if (!name.endsWith(".pdf", Qt::CaseInsensitive) || name.size() == 4) continue;
+                    NSDictionary *values = [file resourceValuesForKeys:keys error:nil];
+                    if (![values[NSURLIsRegularFileKey] boolValue]) continue;
+                    result.append({name.chopped(4), QString::fromNSString(file.path),
+                                   [values[NSURLContentModificationDateKey] timeIntervalSince1970],
+                                   [values[NSURLFileSizeKey] longLongValue]});
+                }
         }
     }
     return result;

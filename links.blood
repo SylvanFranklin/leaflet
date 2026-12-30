@@ -1,0 +1,34 @@
+namespace leaflet
+
+// A fixed width per visible set avoids ambiguous labels while typing.
+priv fn hint_width(count: u64) -> u64 {
+    let capacity: u64 = 18
+    let width: u64 = 1
+    while capacity < count && width < 8 {
+        capacity *= 18
+        width += 1
+    }
+    width
+}
+
+@export("leaf_hint")
+pub fn hint(index: u64, count: u64, mut dst: [u8]) -> u64 {
+    let letters = "asdfghjklqwertyuio"
+    let width = hint_width(count)
+    if width > dst.len() || index >= count { return 0 }
+    let n = index
+    for i in 0..width {
+        dst[width - 1 - i] = letters.byte(n % 18)
+        n /= 18
+    }
+    width
+}
+
+test "link hints have no prefix collisions" {
+    let buf = Vec.filled<u8>(8, 0)
+    assert hint(0, 18, mut buf.items.slice_mut(0, 8)) == 1
+    assert buf[0] == 97
+    assert hint(18, 19, mut buf.items.slice_mut(0, 8)) == 2
+    assert buf[0] == 115 && buf[1] == 97
+    assert hint(19, 19, mut buf.items.slice_mut(0, 8)) == 0
+}

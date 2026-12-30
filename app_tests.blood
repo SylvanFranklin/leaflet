@@ -28,9 +28,26 @@ test "fit width and scrolling across different page sizes" {
     assert r.page == 2 && r.y == 0
 }
 
-test "TOML handles arrays and ignores comments" {
-    let buf = Vec.filled<u8>(100, 0)
-    let n = config("[extensions.pdf]\npaths=['~'] # home", mut buf.items.slice_mut(0, 100))
-    assert n > 0 && n < 100
-    assert config("[broken", mut buf.items.slice_mut(0, 100)) == 0
+test "escape cancels a count and clears the pending mark key" {
+    let r = sample()
+    assert key(mut r, "9") == "pending"
+    assert key(mut r, "m") == "pending"
+    assert key(mut r, "Escape") == "clear"
+    assert key(mut r, "J") == "jump"
+    assert r.page == 3
+    assert key(mut r, "m") == "pending"
+    assert key(mut r, "a") == "mark a"
+    assert key(mut r, "'") == "pending"
+    assert key(mut r, "a") == "recall a"
+}
+
+test "boundaries and command line parsing" {
+    let r = sample()
+    assert key(mut r, ":0") == "jump" && r.page == 1
+    assert key(mut r, ":500") == "jump" && r.page == 42
+    assert key(mut r, ":zoom 10") == "draw" && r.zoom == 20
+    assert key(mut r, ":open ~/New Book.pdf") == "open ~/New Book.pdf"
+    assert key(mut r, ":zoom invalid") == "unknown"
+    assert key(mut r, ":set dark") == "set dark"
+    assert key(mut r, "D") == "define"
 }

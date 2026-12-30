@@ -51,3 +51,15 @@ pixel preparation. List timing follows direct rendering, benefiting from its
 cache. Results exclude document opening, compositor and input latency.
 Use the optional comparison target on representative documents before
 changing backends. Measure first-load latency separately from repeats.
+
+== Viewer measurements
+Three final runs on paper B with the release build at 1100 by 900 logical
+pixels reached a first raster in 92.72, 97.72 and 87.08 ms. The timer
+starts at the file-open request and ends once the image is available to
+the widget. The two-page image cache used 15.4 MiB. Alternating between
+two cached pages took 0.002 ms at p95 for the in-memory switch alone.
+This measures a state change and scheduling a repaint. It does not measure
+painting the window or the hardware refresh. The synthetic filename test
+ran 100 queries over 10,000 prepacked names, including scoring, filtering
+and ordering. Mean query times were 0.403, 0.396 and 0.391 ms across runs.
+The benchmark source is in `bench/viewer.cpp`.

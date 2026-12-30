@@ -6,8 +6,8 @@
 
 class Window : public QWidget {
     enum Mode { Library, Contents, Marks, Reading, Command, Search, Define, Password };
-    Mode mode=Library, origin=Library;
-    QString configDir, path, password, pendingPath;
+    Mode mode = Library, origin = Library;
+    QString configDir, path, password, pendingPath, queuedFile;
     Settings prefs;
     leaflet_Reader r{};
     QSettings history;
@@ -17,32 +17,50 @@ class Window : public QWidget {
     QVector<Chapter> chapters, rows;
     QByteArray catalog;
     QVector<int> matches;
-    int selected=0, first=0;
-    bool scanning=false, opening=false, searching=false, dragging=false;
+    int selected = 0, first = 0;
+    bool scanning = false, opening = false, searching = false, dragging = false;
     QString message, pendingKeys;
     QTimer toast, refresh, renderDelay;
     QVector<int> back, forward;
-    QMap<QString,int> marks;
-    struct Hit { int page; QRectF box; };
+    QMap<QString, int> marks;
+    struct Hit {
+        int page;
+        QRectF box;
+    };
     QVector<Hit> hits;
-    int hit=-1;
+    QHash<int, QPair<int, int>> hitRanges;
+    int hit = -1;
     Selection selection;
+    struct Hint {
+        QString code;
+        Link link;
+    };
+    QVector<Hint> hints;
+    QString hintPrefix;
+    bool previewMode = false;
+    QImage preview;
+    int previewPage = 0;
+    void resetHints();
+    void beginHints(bool peek);
+    void follow(Link link, bool peek);
+    void drawHints(QPainter &p);
+    std::atomic_uint previewID = 0;
     QPointF anchor;
-    QHash<int,PageInfo> pages;
-    QCache<QString,QImage> images;
+    QHash<int, PageInfo> pages;
+    QCache<QString, QImage> images;
     QImage frame;
     QRect frameClip;
     QSize frameSize;
-    int framePage=0;
-    bool frameDark=false;
+    int framePage = 0;
+    bool frameDark = false;
     QString requested;
-    int direction=1;
-    qint64 lastTurn=0;
+    int direction = 1;
+    qint64 lastTurn = 0;
     // Only the render worker owns this document. Search has an independent context.
     std::unique_ptr<Pdf> pdf;
     QThreadPool renderer, finder, files;
-    std::atomic_uint generation=0, query=0, index=0, renderID=0, selectID=0;
-    bool picker() const { return mode<=Marks; }
+    std::atomic_uint generation = 0, query = 0, index = 0, renderID = 0, selectID = 0;
+    bool picker() const { return mode <= Marks; }
     QRect paper() const;
     QPointF position(QPointF point) const;
     int capacity() const;
@@ -59,19 +77,20 @@ class Window : public QWidget {
     void accept();
     void escape();
     void action(QString key);
-    void jump(int page,bool record=true);
+    void jump(int page, bool record = true);
     void changed(int old);
     void render();
     void search(QString needle);
     void focusHit(int n);
-    void select(QPointF point,bool word);
+    void select(QPointF point, bool word);
     void define(QString word);
     void help();
     void drawPicker(QPainter &p);
     void drawPage(QPainter &p);
     void arrange();
-protected:
-    bool eventFilter(QObject *,QEvent *) override;
+
+  protected:
+    bool eventFilter(QObject *, QEvent *) override;
     void keyPressEvent(QKeyEvent *) override;
     void paintEvent(QPaintEvent *) override;
     void resizeEvent(QResizeEvent *) override;
@@ -84,9 +103,11 @@ protected:
     void mouseMoveEvent(QMouseEvent *) override;
     void dragEnterEvent(QDragEnterEvent *) override;
     void dropEvent(QDropEvent *) override;
-public:
+
+  public:
     Window();
     ~Window();
-    void open(QString file,QString secret={});
+    void open(QString file, QString secret = {});
     friend class Smoke;
+    friend class ViewerBenchmark;
 };

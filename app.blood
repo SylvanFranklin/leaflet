@@ -25,13 +25,6 @@ priv fn write_result(value: str, mut dst: [u8]) -> u64 {
     value.len()
 }
 
-@export("leaf_toml")
-pub fn config(data: [u8], mut dst: [u8]) -> u64 {
-    let text = std.text.from_utf8_slice(data) ?? { return 0 }
-    let doc = toml.parse(text) ?? { return 0 }
-    write_result(toml.encode_json(doc, false), mut dst)
-}
-
 @export("leaf_layout")
 pub fn layout(mut r: Reader, w: f64, h: f64) {
     let across = std.num.max(1, r.width - 40).to_f64() / w
@@ -77,10 +70,10 @@ priv fn magnify(mut r: Reader, percent: i64) -> str {
 
 priv fn command(mut r: Reader, input: str) -> str {
     let s = input.trim()
-    if let_number(s) is .Some(n) { return jump(mut r, n) }
+    if number(s) is .Some(n) { return jump(mut r, n) }
     if s.starts_with("open ") { return s }
     if s.starts_with("define ") { return s }
-    if s.starts_with("zoom ") && let_number(s[5..s.len()]) is .Some(z) {
+    if s.starts_with("zoom ") && number(s[5..s.len()]) is .Some(z) {
         return magnify(mut r, z)
     }
     match s {
@@ -98,7 +91,7 @@ priv fn command(mut r: Reader, input: str) -> str {
     }
 }
 
-priv fn let_number(s: str) -> Option<i64> {
+priv fn number(s: str) -> Option<i64> {
     let n = std.num.parse_u64(s) ?? { return .None }
     .Some(std.num.min(n, 2147483647).to_i64())
 }
@@ -118,7 +111,7 @@ priv fn key(mut r: Reader, k: str) -> str {
     }
     if prefix == 3 { return "mark $k" }
     if prefix == 4 { return "recall $k" }
-    if k.len() == 1 && (k != "0" || count > 0) && let_number(k) is .Some(digit) {
+    if k.len() == 1 && (k != "0" || count > 0) && number(k) is .Some(digit) {
         r.count = std.num.min(999999, count * 10 + digit)
         return "pending"
     }
@@ -151,6 +144,10 @@ priv fn key(mut r: Reader, k: str) -> str {
         "o" | "C-p" => "library"
         "d" => "dark"
         "D" => "define"
+        "s" => "links"
+        "p" => "preview"
+        "]" => "next_chapter"
+        "[" => "previous_chapter"
         "t" => "toc"
         "M" => "marks"
         "C-o" => "back"

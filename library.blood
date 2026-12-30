@@ -9,12 +9,20 @@ priv fn score_token(q: [u8], name: [u8]) -> i64 {
     let boundary = true
     for i in 0..name.len() {
         let c = name[i]
-        if c == q[j] {
+        // A UTF-8 scalar is indivisible: never assemble one match from
+        // continuation bytes of two unrelated letters.
+        if c >= 128 && c < 192 { continue }
+        let size: u64 = if c != q[j] { 0 } else if c < 128 { 1 } else {
+            let width: u64 = if c < 224 { 2 } else if c < 240 { 3 } else { 4 }
+            if i + width <= name.len() && j + width <= q.len() &&
+                std.bytes.eq(name[i..i + width], q[j..j + width]) { width } else { 0 }
+        }
+        if size > 0 {
             points += 16
             if previous { points += 14 }
             if boundary { points += 20 }
             if i == 0 { points += 12 }
-            j += 1
+            j += size
             if j == q.len() { return points }
             previous = true
         } else {

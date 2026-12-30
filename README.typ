@@ -16,7 +16,7 @@ Escape from a PDF returns to the picker. In the picker it clears the filter or r
 
 == Commands and reference papers
 Press `⌘K` (`Ctrl-K` on Linux) in the library or reader. Type fragments of
-a command, select with arrows and press Return. Escape dismisses the palette.
+a command, select with arrows or `Ctrl-N` and `Ctrl-P`, then press Return. Escape dismisses the palette.
 Commands that require a PDF are dimmed until one is open.
 
 Select a citation or point to a PDF link, then press `⌘⇧D` or choose

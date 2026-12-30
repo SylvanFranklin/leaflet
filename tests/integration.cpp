@@ -500,6 +500,14 @@ class Smoke {
             auto field = palette->findChild<QLineEdit *>();
             auto commands = palette->findChild<QListWidget *>();
             CHECK(commands->count() >= 40);
+            field->setText("open");
+            for (auto modifier : {Qt::MetaModifier, Qt::ControlModifier}) {
+                const int start = commands->currentRow();
+                QTest::keyClick(field, Qt::Key_N, modifier);
+                CHECK(commands->currentRow() != start);
+                QTest::keyClick(field, Qt::Key_P, modifier);
+                CHECK(commands->currentRow() == start && field->text() == "open");
+            }
             field->setText("dwnld ppr");
             CHECK(commands->currentItem() && commands->currentItem()->data(Qt::UserRole) == "download");
             palette->grab().save("palette.png");

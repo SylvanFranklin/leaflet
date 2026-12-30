@@ -1,6 +1,25 @@
 #include "window.h"
 
 namespace {
+class PaletteField final : public QLineEdit {
+  public:
+    using QLineEdit::QLineEdit;
+    std::function<void(int)> moveSelection;
+
+  protected:
+    void keyPressEvent(QKeyEvent *event) override {
+        const auto mods = event->modifiers();
+        const auto key = event->key();
+        // On macOS Qt maps physical Control to Meta and Command to Control.
+        const bool control = mods == Qt::ControlModifier || mods == Qt::MetaModifier;
+        if (control && (key == Qt::Key_N || key == Qt::Key_P)) {
+            moveSelection(key == Qt::Key_N ? 1 : -1);
+            return;
+        }
+        QLineEdit::keyPressEvent(event);
+    }
+};
+
 struct Entry {
     QString label, key;
     bool document = true;
@@ -71,7 +90,7 @@ void Window::commandPalette() {
                           "QListWidget::item { padding: 8px; border-radius: 5px; }"
                           "QListWidget::item:selected { background: #a8143e; color: white; }");
     auto layout = new QVBoxLayout(dialog);
-    auto field = new QLineEdit(dialog);
+    auto field = new PaletteField(dialog);
     field->setPlaceholderText("Search commands…");
     field->setClearButtonEnabled(true);
     field->setMinimumHeight(40);
@@ -100,7 +119,7 @@ void Window::commandPalette() {
             } else if (list->currentRow() < 0)
                 list->setCurrentItem(item);
         }
-        status->setText(list->count() ? QString(" %1    ↑ ↓ Move    ↵ Run    Esc Close").arg(list->count())
+        status->setText(list->count() ? QString(" %1    ↑ ↓ or Ctrl-N/P    ↵ Run    Esc Close").arg(list->count())
                                       : " No matching commands");
     };
     connect(field, &QLineEdit::textChanged, dialog, filter);
@@ -116,10 +135,11 @@ void Window::commandPalette() {
             }
         }
     };
-    for (auto key : {"Up", "Down", "Ctrl+P", "Ctrl+N"}) {
+    field->moveSelection = move;
+    for (auto key : {"Up", "Down"}) {
         auto binding = new QShortcut(QKeySequence(key), dialog);
         connect(binding, &QShortcut::activated, dialog,
-                [move, key] { move(QString(key) == "Up" || QString(key) == "Ctrl+P" ? -1 : 1); });
+                [move, key] { move(QString(key) == "Up" ? -1 : 1); });
     }
     auto run = [this, dialog, list] {
         auto item = list->currentItem();

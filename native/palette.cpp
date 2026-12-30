@@ -28,6 +28,10 @@ const QVector<Entry> entries{
     {"Download reference paper…", "download", false},
     {"Open PDF or DjVu file…", "file", false},
     {"Search library", "o", false},
+    {"New tab…", ":tabnew", false},
+    {"Close tab", ":tabclose"},
+    {"Next tab", ":tabnext"},
+    {"Previous tab", ":tabprevious"},
     {"Browse papers", "papers", false},
     {"Browse textbooks", "textbooks", false},
     {"Go to page…", "page"},
@@ -113,14 +117,15 @@ void Window::commandPalette() {
             const auto &entry = entries[index];
             auto item = new QListWidgetItem(entry.label, list);
             item->setData(Qt::UserRole, entry.key);
-            if (entry.document && path.isEmpty()) {
+            if (entry.document && tab->path.isEmpty()) {
                 item->setFlags(Qt::NoItemFlags);
                 item->setText(entry.label + "   ·   Open a document first");
             } else if (list->currentRow() < 0)
                 list->setCurrentItem(item);
         }
-        status->setText(list->count() ? QString(" %1    ↑ ↓ or Ctrl-N/P    ↵ Run    Esc Close").arg(list->count())
-                                      : " No matching commands");
+        status->setText(list->count()
+                            ? QString(" %1    ↑ ↓ or Ctrl-N/P    ↵ Run    Esc Close").arg(list->count())
+                            : " No matching commands");
     };
     connect(field, &QLineEdit::textChanged, dialog, filter);
     filter("");
@@ -138,8 +143,7 @@ void Window::commandPalette() {
     field->moveSelection = move;
     for (auto key : {"Up", "Down"}) {
         auto binding = new QShortcut(QKeySequence(key), dialog);
-        connect(binding, &QShortcut::activated, dialog,
-                [move, key] { move(QString(key) == "Up" ? -1 : 1); });
+        connect(binding, &QShortcut::activated, dialog, [move, key] { move(QString(key) == "Up" ? -1 : 1); });
     }
     auto run = [this, dialog, list] {
         auto item = list->currentItem();
@@ -161,7 +165,7 @@ void Window::commandPalette() {
 
 void Window::runPaletteCommand(const QString &key) {
     if (!dictionary.isHidden()) closeDictionary();
-    r.prefix = r.count = 0;
+    tab->r.prefix = tab->r.count = 0;
     if (key == "download") {
         downloadReference();
         return;
@@ -178,8 +182,9 @@ void Window::runPaletteCommand(const QString &key) {
     if (key == "page" || key == "zoom") {
         bool ok;
         bool page = key == "page";
-        int value = QInputDialog::getInt(this, "Leaflet", page ? "Page" : "Zoom (%)", page ? r.page : r.zoom,
-                                         1, page ? r.pages : 800, 1, &ok);
+        int value =
+            QInputDialog::getInt(this, "Leaflet", page ? "Page" : "Zoom (%)",
+                                 page ? tab->r.page : tab->r.zoom, 1, page ? tab->r.pages : 800, 1, &ok);
         if (ok) {
             normal();
             action((page ? ":" : ":zoom ") + QString::number(value));
@@ -196,7 +201,7 @@ void Window::runPaletteCommand(const QString &key) {
         return;
     }
     const bool pageColors = key == ":dark" || key == ":set dark" || key == ":set light";
-    if (!path.isEmpty() && mode != Reading && key != "o" && !pageColors) normal();
+    if (!tab->path.isEmpty() && mode != Reading && key != "o" && !pageColors) normal();
     resetHints();
     if (key == "gg" || key == "zz") {
         action(key.left(1));

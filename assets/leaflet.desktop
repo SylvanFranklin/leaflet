@@ -2,7 +2,7 @@
 Type=Application
 Name=Leaflet
 GenericName=PDF and DjVu Reader
-Exec=leaflet %f
+Exec=leaflet %F
 Icon=leaflet
 Terminal=false
 Categories=Office;Viewer;

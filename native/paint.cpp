@@ -24,20 +24,22 @@ void Window::drawPicker(QPainter &p) {
     const QColor rule("#414141"), muted("#c4c4c4");
     const int x = pickerInset, w = width() - 2 * x;
     p.fillRect(rect(), palette().window());
-    int brand = x;
+    if (!showBar()) {
+        int brand = x;
 #ifdef Q_OS_MACOS
-    if (prefs.lights) brand += 74;
+        if (prefs.lights) brand += 74;
 #endif
-    p.drawPixmap(QRect(brand - 3, 7, 36, 36), logo);
-    type(p, 20, fg, QFont::DemiBold);
-    label(p, {brand + 40, 0, 140, pickerSearch}, "Leaflet");
-    type(p, 12, fg);
-    label(p, {x + w - 220, 0, 214, pickerSearch},
-          scanning            ? "Updating library…"
-          : tagging           ? "Reading tags…"
-          : books.size() == 1 ? "1 document"
-                              : QString("%1 documents").arg(books.size()),
-          Qt::AlignRight);
+        p.drawPixmap(QRect(brand - 3, 7, 36, 36), logo);
+        type(p, 20, fg, QFont::DemiBold);
+        label(p, {brand + 40, 0, 140, pickerSearch}, "Leaflet");
+        type(p, 12, fg);
+        label(p, {x + w - 220, 0, 214, pickerSearch},
+              scanning            ? "Updating library…"
+              : tagging           ? "Reading tags…"
+              : books.size() == 1 ? "1 document"
+                                  : QString("%1 documents").arg(books.size()),
+              Qt::AlignRight);
+    }
     p.setPen(QPen(rule, 1));
     p.setBrush(palette().base());
     p.drawRoundedRect(QRectF(x, pickerSearch, w, pickerSearchHeight), 8, 8);
@@ -178,10 +180,10 @@ void Window::drawNavigator(QPainter &p) {
     if (matches.isEmpty()) {
         type(p, 14, fg);
         label(p, {18, navigatorHeader, w - 36, navigatorRow},
-              mode == Contents && !chaptersReady ? "Loading chapters…"
-              : !input.text().isEmpty()          ? "No matches"
-              : mode == Contents                 ? "This document has no outline"
-                                                 : "No saved marks");
+              mode == Contents && !tab->chaptersReady ? "Loading chapters…"
+              : !input.text().isEmpty()               ? "No matches"
+              : mode == Contents                      ? "This document has no outline"
+                                                      : "No saved marks");
     }
     for (int i = first; i < qMin(int(matches.size()), first + capacity()); ++i) {
         const auto &row = rows[matches[i]];
@@ -223,22 +225,22 @@ void DictionaryPanel::paintEvent(QPaintEvent *) {
 
 void Window::drawPage(QPainter &p) {
     const bool dark = prefs.darkPages;
-    p.fillRect(rect(), palette().window());
     p.save();
-    if (framePage == r.page && frameDark == dark && !frame.isNull()) {
+    if (framePage == tab->r.page && frameDark == dark && !frame.isNull()) {
         auto page = paper();
         p.fillRect(page, dark ? Qt::black : Qt::white);
         double sx = double(page.width()) / frameSize.width(), sy = double(page.height()) / frameSize.height();
         p.drawImage(QRectF(page.x() + frameClip.x() * sx, page.y() + frameClip.y() * sy,
                            frameClip.width() * sx, frameClip.height() * sy),
                     frame);
-        auto sz = pages.value(r.page).size;
+        auto sz = tab->pages.value(tab->r.page).size;
         p.translate(page.topLeft());
         p.scale(page.width() / sz.width(), page.height() / sz.height());
-        auto range = hitRanges.value(r.page);
+        auto range = tab->hitRanges.value(tab->r.page);
         for (int i = range.first; i < range.second; ++i)
-            p.fillRect(hits[i].box, i == hit ? QColor(255, 133, 40, 155) : QColor(255, 218, 41, 100));
-        for (auto box : selection.boxes)
+            p.fillRect(tab->hits[i].box,
+                       i == tab->hit ? QColor(255, 133, 40, 155) : QColor(255, 218, 41, 100));
+        for (auto box : tab->selection.boxes)
             p.fillRect(box, QColor(76, 160, 246, 110));
     }
     p.restore();
@@ -258,8 +260,11 @@ void Window::paintEvent(QPaintEvent *) {
     p.setRenderHint(QPainter::Antialiasing);
     if (libraryVisible())
         drawPicker(p);
-    else
+    else {
+        p.fillRect(rect(), palette().window());
+        p.setClipRect(viewport());
         drawPage(p);
+    }
     if (navigator()) drawNavigator(p);
     if (prompting()) drawPrompt(p);
 }
@@ -269,19 +274,20 @@ void Window::drawHints(QPainter &p) {
         p.fillRect(rect(), QColor(16, 10, 14, 170));
         auto sz = preview.size() / devicePixelRatioF();
         QRect box(QPoint(), sz);
-        box.moveCenter(rect().center());
+        box.moveCenter(viewport().center());
         if (!preview.isNull()) {
             panel(p, box.adjusted(-8, -8, 8, 8), palette());
             p.drawImage(box, preview);
         }
     } else if (!hints.isEmpty()) {
-        auto size = pages.value(r.page).size;
+        auto size = tab->pages.value(tab->r.page).size;
         for (auto &h : std::as_const(hints)) {
             if (!h.code.startsWith(hintPrefix)) continue;
-            auto x = paper().x() + h.link.box.left() * r.paper_w / size.width();
-            auto y = paper().y() + h.link.box.top() * r.paper_h / size.height();
+            auto x = paper().x() + h.link.box.left() * tab->r.paper_w / size.width();
+            auto y = paper().y() + h.link.box.top() * tab->r.paper_h / size.height();
             const int tagWidth = 10 + h.code.size() * 10;
-            QRect tag(qBound(0, int(x), width() - tagWidth), qBound(0, int(y), height() - 20), tagWidth, 20);
+            QRect tag(qBound(0, int(x), width() - tagWidth), qBound(viewport().top(), int(y), height() - 20),
+                      tagWidth, 20);
             p.setBrush(QColor("#a5143c"));
             p.setPen(Qt::white);
             p.drawRoundedRect(tag, 4, 4);

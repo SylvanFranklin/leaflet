@@ -2,7 +2,8 @@
 #include <cmath>
 
 int Window::capacity() const {
-    if (navigator()) return qBound(1, (height() - 64 - navigatorHeader - navigatorInset) / navigatorRow, 9);
+    if (navigator())
+        return qBound(1, (viewport().height() - 64 - navigatorHeader - navigatorInset) / navigatorRow, 9);
     return qMax(1, (height() - pickerTop - pickerFooter) / pickerRow);
 }
 
@@ -12,7 +13,8 @@ QRect Window::navigatorBox() const {
     // Anchor the search field while the list shortens with each keystroke.
     const int full = fixed + capacity() * navigatorRow;
     const int count = qBound(1, int(matches.size()), capacity());
-    return {(width() - w) / 2, (height() - full) / 3, w, fixed + count * navigatorRow};
+    return {(width() - w) / 2, viewport().top() + (viewport().height() - full) / 3, w,
+            fixed + count * navigatorRow};
 }
 
 QRect Window::promptBox() const {
@@ -72,7 +74,7 @@ void Window::filter(bool keepSelection) {
         int current = 0;
         for (int i = 0; i < matches.size(); ++i) {
             const int page = rows[matches[i]].page;
-            if (page <= r.page && page >= current) {
+            if (page <= tab->r.page && page >= current) {
                 selected = i;
                 current = page;
             }
@@ -95,9 +97,9 @@ void Window::list(Mode target) {
         for (const auto &b : std::as_const(books))
             rows.append({b.name, 0});
     else if (target == Contents)
-        rows = chapters;
+        rows = tab->chapters;
     else
-        for (auto i = marks.begin(); i != marks.end(); ++i)
+        for (auto i = tab->marks.begin(); i != tab->marks.end(); ++i)
             rows.append({"Mark " + i.key(), i.value()});
     catalog.clear();
     for (auto &item : std::as_const(rows)) {
@@ -129,7 +131,7 @@ void Window::choose(bool showOutline) {
     }
 }
 void Window::normal() {
-    if (path.isEmpty()) {
+    if (tab->path.isEmpty()) {
         list(Library);
         return;
     }
@@ -137,7 +139,7 @@ void Window::normal() {
     input.hide();
     input.clear();
     setFocus();
-    setWindowTitle(QFileInfo(path).completeBaseName() + " — Leaflet");
+    setWindowTitle(QFileInfo(tab->path).completeBaseName() + " — Leaflet");
     arrange();
     render();
     update();
@@ -183,6 +185,7 @@ void Window::escape() {
         list(origin);
     else
         normal();
+    openNext();
 }
 void Window::action(QString key) {
     if (opening) return;
@@ -217,10 +220,10 @@ void Window::action(QString key) {
         return;
     }
     if (prefs.keys.contains(key)) key = prefs.keys.value(key);
-    int old = r.page;
+    int old = tab->r.page;
     QByteArray output(16384, 0);
     auto data = key.toUtf8();
-    auto n = leaf_key(&r, reinterpret_cast<const uint8_t *>(data.constData()), data.size(),
+    auto n = leaf_key(&tab->r, reinterpret_cast<const uint8_t *>(data.constData()), data.size(),
                       reinterpret_cast<uint8_t *>(output.data()), output.size());
     if (n > uint64_t(output.size())) {
         notice("Command too long");
@@ -230,6 +233,14 @@ void Window::action(QString key) {
     if (op == "pending") return;
     if (op == "quit")
         close();
+    else if (op == "tabnew")
+        newTab();
+    else if (op == "tabclose")
+        closeTab(tabBar.currentIndex());
+    else if (op == "tabnext" || op == "tabprevious")
+        cycleTabs(op == "tabnext" ? 1 : -1);
+    else if (op.startsWith("tab "))
+        switchTab(op.mid(4).toInt() - 1);
     else if (op == "library")
         list(Library);
     else if (op == "dark" || op == "set light" || op == "set dark") {
@@ -242,6 +253,7 @@ void Window::action(QString key) {
     } else if (op == "lights") {
         prefs.lights = !prefs.lights;
         lights();
+        arrangeTabs();
     } else if (op == "reload" || op == "rescan") {
         load();
         render();
@@ -255,32 +267,32 @@ void Window::action(QString key) {
         define(op.mid(7));
     else if (op == "define") {
         if (dictionary.isHidden())
-            define(selection.text);
+            define(tab->selection.text);
         else
             closeDictionary();
     } else if (op == "config")
         QDesktopServices::openUrl(QUrl::fromLocalFile(configDir + "/leaflet/config.toml"));
     else if (op == "unknown")
         notice("Unknown command · ⌘K");
-    else if (!path.isEmpty()) {
-        if (op == "jump" && old != r.page) {
-            back << old;
-            forward.clear();
+    else if (!tab->path.isEmpty()) {
+        if (op == "jump" && old != tab->r.page) {
+            tab->back << old;
+            tab->forward.clear();
         }
         if (op == "jump" || op == "draw") changed(old);
         if (op == "info")
             notice(QString("%1   %2 / %3   %4 %5%")
-                       .arg(QFileInfo(path).fileName())
-                       .arg(r.page)
-                       .arg(r.pages)
-                       .arg(r.fit_width ? "width" : "fit")
-                       .arg(r.zoom),
+                       .arg(QFileInfo(tab->path).fileName())
+                       .arg(tab->r.page)
+                       .arg(tab->r.pages)
+                       .arg(tab->r.fit_width ? "width" : "fit")
+                       .arg(tab->r.zoom),
                    2000);
         if (op == "toc") list(Contents);
         if (op == "links" || op == "preview") beginHints(op == "preview");
         if (op == "next_chapter" || op == "previous_chapter") {
             int target = 0;
-            for (const auto &chapter : std::as_const(chapters)) {
+            for (const auto &chapter : std::as_const(tab->chapters)) {
                 if (op == "next_chapter" && chapter.page > old && (!target || chapter.page < target))
                     target = chapter.page;
                 if (op == "previous_chapter" && chapter.page < old && chapter.page > target)
@@ -293,42 +305,43 @@ void Window::action(QString key) {
         }
         if (op == "marks") list(Marks);
         if (op == "search") prompt(Search);
-        if (op == "next") focusHit(hit + 1);
-        if (op == "previous") focusHit(hit - 1);
-        if (op == "copy" && !selection.text.isEmpty()) {
-            QApplication::clipboard()->setText(selection.text);
+        if (op == "next") focusHit(tab->hit + 1);
+        if (op == "previous") focusHit(tab->hit - 1);
+        if (op == "copy" && !tab->selection.text.isEmpty()) {
+            QApplication::clipboard()->setText(tab->selection.text);
             notice("Copied");
         }
-        if (op == "back" && !back.isEmpty()) {
-            forward << old;
-            jump(back.takeLast(), false);
+        if (op == "back" && !tab->back.isEmpty()) {
+            tab->forward << old;
+            jump(tab->back.takeLast(), false);
         }
-        if (op == "forward" && !forward.isEmpty()) {
-            back << old;
-            jump(forward.takeLast(), false);
+        if (op == "forward" && !tab->forward.isEmpty()) {
+            tab->back << old;
+            jump(tab->forward.takeLast(), false);
         }
         if (op.startsWith("mark ") && op.size() == 6 && op.back().isLetterOrNumber()) {
-            marks[op.right(1)] = r.page;
-            save();
+            tab->marks[op.right(1)] = tab->r.page;
+            save(tab);
             notice("Saved mark " + op.right(1));
         }
         if (op.startsWith("recall ")) {
-            if (marks.contains(op.mid(7)))
-                jump(marks[op.mid(7)]);
+            if (tab->marks.contains(op.mid(7)))
+                jump(tab->marks[op.mid(7)]);
             else
                 notice("Mark not set");
         }
         if (op == "picker") {
-            ++query;
+            ++tab->query;
             ++selectID;
-            selection = {};
-            searching = false;
-            hits.clear();
-            hitRanges.clear();
-            hit = -1;
+            tab->selection = {};
+            tab->searching = false;
+            tab->pendingHit = false;
+            tab->hits.clear();
+            tab->hitRanges.clear();
+            tab->hit = -1;
             message.clear();
             dragging = false;
-            save();
+            save(tab);
             list(Library);
         }
     }

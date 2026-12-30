@@ -14,6 +14,16 @@ never scans `node_modules`. A blank query shows the newest modifications first.
 Type parts of the filename in any order. Use arrows or Ctrl-n/p and Return.
 Escape returns to the picker. There it clears the filter or resumes your document.
 
+== Tabs
+Open another document with `⌘T` and Return. Choosing an open file switches to its
+tab. Drop several files at once or pass them together to `leaflet`.
+Each tab keeps its page, zoom, scroll position, marks, jumps and search results.
+Use `⌘1` through `⌘9` to select by number and `⌘W` to close the current tab.
+On Linux use Ctrl in place of Command. Closing the final document returns to the picker.
+Use `gt` and `gT` or `Ctrl-Tab` and `Ctrl-Shift-Tab` to cycle. A count selects
+any tab directly, for example `12gt`. Set `window.show_single_tab = true`
+to keep the tab strip visible while reading a single document.
+
 == Commands and reference papers
 Press `⌘K` (`Ctrl-K` on Linux) in the library or reader. Type fragments of
 a command, select with arrows or `Ctrl-N` and `Ctrl-P`, then press Return.
@@ -72,6 +82,7 @@ application data directory. Runtime toggles leave TOML untouched.
 width = 1100
 height = 800
 fullscreen = false
+show_single_tab = false
 
 [library]
 query = "@papers #outline"

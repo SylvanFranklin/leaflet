@@ -175,10 +175,10 @@ void Window::downloadReference() {
     if (mode == Password || opening) return;
     QString text;
     if (mode == Reading) {
-        text = selection.text.simplified();
-        if (text.isEmpty() && framePage == r.page) {
+        text = tab->selection.text.simplified();
+        if (text.isEmpty() && framePage == tab->r.page) {
             auto point = position(mapFromGlobal(QCursor::pos()));
-            for (const auto &link : pages.value(r.page).links)
+            for (const auto &link : tab->pages.value(tab->r.page).links)
                 if (link.box.contains(point) && link.url.startsWith("https://")) text = link.url;
         }
     }

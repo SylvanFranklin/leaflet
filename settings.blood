@@ -11,6 +11,7 @@ priv struct Preferences {
     pub window_width: i64
     pub window_height: i64
     pub fullscreen: bool
+    pub show_single_tab: bool
     pub resume: bool
     pub query: str
     pub refresh_seconds: i64
@@ -79,7 +80,7 @@ priv fn validate(doc: toml.Value) -> str {
                 return "Expected nonempty names and strings in [$name]"
             }
             match field {
-                "reader.dark" | "reader.traffic_lights" | "reader.resume" | "window.fullscreen" | "library.raymarch" => {
+                "reader.dark" | "reader.traffic_lights" | "reader.resume" | "window.fullscreen" | "window.show_single_tab" | "library.raymarch" => {
                     if section.value.get_bool(key).is_none() { return "Expected boolean for $field" }
                 }
                 "reader.dictionary" | "library.query" => {
@@ -144,6 +145,7 @@ priv fn settings(local: [u8], raymarch: [u8]) -> Preferences {
         window_width: window.get_int("width") ?? 960,
         window_height: window.get_int("height") ?? 760,
         fullscreen: window.get_bool("fullscreen") ?? false,
+        show_single_tab: window.get_bool("show_single_tab") ?? false,
         resume: reader.get_bool("resume") ?? true,
         query: library.get_str("query") ?? "",
         refresh_seconds: library.get_int("refresh_seconds") ?? 120,
@@ -182,6 +184,9 @@ test "invalid TOML reports location and disabling Raymarch keeps custom roots" {
 }
 
 test "reject typos, invalid ranges and mixed path arrays" {
+    assert !settings("", "").show_single_tab
+    assert settings("[window]\nshow_single_tab=true", "").show_single_tab
+    assert settings("[window]\nshow_single_tab=1", "").warning.contains("window.show_single_tab")
     assert settings("[reader]\nzoom=801", "").warning.contains("reader.zoom")
     assert settings("[reader]\nfit='big'", "").warning.contains("reader.fit")
     assert settings("[library]\npaths=['~',1]", "").warning.contains("library.paths")

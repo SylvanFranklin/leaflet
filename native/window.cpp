@@ -23,9 +23,6 @@ QFont readerFont() {
 static QString directory() {
     return qEnvironmentVariable("XDG_CONFIG_HOME", QDir::homePath() + "/.config");
 }
-static QString identity(const QString &path) {
-    return QUrl::toPercentEncoding(QFileInfo(path).canonicalFilePath());
-}
 Window::Window()
     : configDir(directory()),
       history(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/state.ini",
@@ -64,7 +61,7 @@ Window::Window()
 #endif
         openFile();
     });
-    shortcut(QKeySequence::Close, [this] { close(); });
+    setupTabs();
     shortcut(QKeySequence::Quit, [this] { close(); });
 #ifdef Q_OS_MACOS
     shortcut(QKeySequence::Find, [this] {
@@ -144,10 +141,12 @@ Window::Window()
     });
 }
 Window::~Window() {
-    save();
+    for (const auto &item : std::as_const(tabs)) {
+        ++item->query;
+        save(item);
+    }
     ++lookupID;
-    ++generation;
-    ++query;
+    ++previewID;
     ++index;
     ++renderID;
     ++selectID;
@@ -155,19 +154,19 @@ Window::~Window() {
     files.clear();
     tagger.clear();
     finder.clear();
-    renderer.start([this] { document.reset(); });
+    renderer.start([this] { engines.clear(); });
     renderer.waitForDone();
     files.waitForDone();
     tagger.waitForDone();
     finder.waitForDone();
 }
 
-void Window::save() {
-    if (path.isEmpty()) return;
-    history.beginGroup(identity(path));
-    history.setValue("page", int(r.page));
+void Window::save(const TabPtr &source) {
+    if (source->path.isEmpty()) return;
+    history.beginGroup(QUrl::toPercentEncoding(source->path));
+    history.setValue("page", int(source->r.page));
     history.beginGroup("marks");
-    for (auto it = marks.begin(); it != marks.end(); ++it)
+    for (auto it = source->marks.cbegin(); it != source->marks.cend(); ++it)
         history.setValue(it.key(), it.value());
     history.endGroup();
     history.endGroup();
@@ -198,10 +197,17 @@ void Window::load(bool automatic) {
         else
             refresh.stop();
         if (mode == Library && input.text() == prefs.query) input.setText(s.query);
+        // A library refresh or a new paper must not change a tab's reading position.
+        auto configure = [&](Tab &item) {
+            item.r.step = s.step;
+            if (!item.id || prefs.width != s.width) item.r.fit_width = s.width;
+            if (!item.id || prefs.zoom != s.zoom) item.r.zoom = s.zoom;
+        };
+        if (tabs.isEmpty()) configure(*tab);
+        for (const auto &item : std::as_const(tabs))
+            configure(*item);
         prefs = s;
-        r.step = prefs.step;
-        r.fit_width = prefs.width;
-        r.zoom = prefs.zoom;
+        arrangeTabs();
         images.setMaxCost(prefs.cache * 1024);
         lights();
     }
@@ -272,109 +278,95 @@ void Window::notice(QString text, int duration) {
 }
 
 void Window::openFile() {
-    const auto file = QFileDialog::getOpenFileName(this, "Open document", {},
-                                                   "PDF and DjVu (*.pdf *.PDF *.djvu *.DJVU *.djv *.DJV)");
-    if (!file.isEmpty()) open(file);
+    const auto paths = QFileDialog::getOpenFileNames(this, "Open documents", {},
+                                                     "PDF and DjVu (*.pdf *.PDF *.djvu *.DJVU *.djv *.DJV)");
+    for (const auto &file : paths)
+        open(file);
+}
+
+void Window::openNext() {
+    while (!opening && mode != Password && !openQueue.isEmpty()) {
+        auto next = openQueue.dequeue();
+        open(next.file, {}, next.outline);
+    }
 }
 
 void Window::open(QString file, QString secret, bool showOutline) {
-    if (file.startsWith("~/")) file.replace(0, 1, QDir::homePath());
-    file = QFileInfo(file).absoluteFilePath();
-    if (opening) {
-        queuedFile = file;
-        queuedOutline = showOutline;
+    if (opening || mode == Password) {
+        openQueue.enqueue({file, showOutline});
         return;
     }
-    if (!QFileInfo(file).isFile()) {
+    if (file.startsWith("~/")) file.replace(0, 1, QDir::homePath());
+    const QFileInfo info(file);
+    if (!info.isFile() || info.canonicalFilePath().isEmpty()) {
         notice("File unavailable · " + file);
         return;
     }
+    file = info.canonicalFilePath();
+    for (int i = 0; i < tabs.size(); ++i) {
+        if (tabs[i]->path != file) continue;
+        activate(tabs[i]);
+        if (showOutline) list(Contents);
+        return;
+    }
+
     closeDictionary();
-    save();
     resetHints();
     opening = true;
     pendingPath = file;
     pendingOutline = showOutline;
-    ++renderID;
-    ++query;
-    ++selectID;
-    searching = false;
-    requested.clear();
-    auto id = ++generation;
+    auto next = std::make_shared<Tab>(++nextID, file, secret);
     update();
-    renderer.start([this, id, file, secret] {
-        if (generation != id) return;
-        auto next = Document::open(file, secret);
-        auto error = next->error;
-        auto locked = next->locked;
-        int count = next->count;
-        if (generation != id) return;
-        if (error.isEmpty()) document = std::move(next);
-        QMetaObject::invokeMethod(this, [this, id, error, locked, file, secret, count] {
-            if (generation != id) return;
+    renderer.start([this, next] {
+        auto book = Document::open(next->path, next->password);
+        const auto error = book->error;
+        const auto locked = book->locked;
+        const int count = book->count;
+        if (error.isEmpty()) engines.insert(next->id, book.release());
+        QMetaObject::invokeMethod(this, [this, next, error, locked, count] {
             opening = false;
-            if (!queuedFile.isEmpty()) {
-                auto next = queuedFile;
-                const bool outline = queuedOutline;
-                queuedFile.clear();
-                if (!error.isEmpty()) {
-                    open(next, {}, outline);
-                    return;
-                }
-                QTimer::singleShot(0, this, [this, next, outline] { open(next, {}, outline); });
-            }
             if (locked) {
                 prompt(Password);
-                if (!secret.isEmpty()) notice("Incorrect password");
+                if (!next->password.isEmpty()) notice("Incorrect password");
                 return;
             }
-            if (!error.isEmpty()) {
+            if (error.isEmpty())
+                finishOpen(next, count);
+            else
                 notice(error);
-                render();
-                return;
-            }
-            path = file;
-            password = secret;
-            marks.clear();
-            back.clear();
-            forward.clear();
-            chapters.clear();
-            chaptersReady = false;
-            hits.clear();
-            hitRanges.clear();
-            hit = -1;
-            selection = {};
-            frame = {};
-            framePage = 0;
-            pages.clear();
-            images.clear();
-            requested.clear();
-            r = {};
-            r.pages = count;
-            r.zoom = prefs.zoom;
-            r.step = prefs.step;
-            r.fit_width = prefs.width;
-            history.beginGroup(identity(path));
-            r.page = prefs.resume ? qBound(1, history.value("page", 1).toInt(), count) : 1;
-            history.beginGroup("marks");
-            for (auto k : history.childKeys())
-                marks.insert(k, history.value(k).toInt());
-            history.endGroup();
-            history.endGroup();
-            message.clear();
-            normal();
-            if (pendingOutline) list(Contents);
-            renderer.start([this, id] {
-                if (id != generation || !document) return;
-                auto items = document->chapters();
-                QMetaObject::invokeMethod(this, [this, id, items] {
-                    if (id == generation) {
-                        chapters = items;
-                        chaptersReady = true;
-                        if (mode == Contents) list(Contents);
-                    }
-                });
-            });
+            openNext();
+        });
+    });
+}
+
+void Window::finishOpen(const TabPtr &next, int count) {
+    auto &r = next->r;
+    r.pages = count;
+    r.zoom = prefs.zoom;
+    r.step = prefs.step;
+    r.fit_width = prefs.width;
+    history.beginGroup(QUrl::toPercentEncoding(next->path));
+    r.page = prefs.resume ? qBound(1, history.value("page", 1).toInt(), count) : 1;
+    history.beginGroup("marks");
+    for (const auto &k : history.childKeys())
+        next->marks.insert(k, history.value(k).toInt());
+    history.endGroup();
+    history.endGroup();
+
+    tabs.append(next);
+    {
+        QSignalBlocker block(tabBar);
+        tabBar.append(next->path);
+    }
+    activate(next);
+    if (pendingOutline) list(Contents);
+    renderer.start([this, next] {
+        auto *doc = engine(next);
+        auto items = doc ? doc->chapters() : QVector<Chapter>();
+        QMetaObject::invokeMethod(this, [this, next, items = std::move(items)] {
+            next->chapters = items;
+            next->chaptersReady = true;
+            if (tab == next && mode == Contents) list(Contents);
         });
     });
 }
@@ -430,7 +422,7 @@ void Window::define(QString word) {
     dragging = false;
     unsetCursor();
     word = word.simplified();
-    dictionary.setGeometry(rect());
+    dictionary.setGeometry(viewport());
     dictionary.word.setText(word);
     dictionary.result.setVisible(!word.isEmpty());
     dictionary.show();
@@ -505,6 +497,7 @@ void Window::styleInterface() {
         button->setStyleSheet(style);
 }
 void Window::arrange() {
+    arrangeTabs();
     for (auto button : {&onlyPapers, &onlyTypst, &onlyOutline})
         button->setVisible(mode == Library);
     if (mode == Library) {
@@ -533,7 +526,7 @@ void Window::arrange() {
     update();
 }
 void Window::resizeEvent(QResizeEvent *) {
-    dictionary.setGeometry(rect());
+    dictionary.setGeometry(viewport());
     arrange();
     if (!libraryVisible()) renderDelay.start(35);
 }
@@ -551,6 +544,9 @@ void Window::help() {
     line(QKeySequence("Ctrl+K").toString(QKeySequence::NativeText) + "   " +
              QKeySequence("Ctrl+Shift+D").toString(QKeySequence::NativeText),
          "Command palette, download reference");
+    auto key = [](const char *binding) { return QKeySequence(binding).toString(QKeySequence::NativeText); };
+    line(key("Ctrl+T") + "   " + key("Ctrl+W"), "Choose another document, close tab");
+    line(key("Ctrl+1") + " … " + key("Ctrl+9") + "   gt   gT", "Switch to a tab, next tab, previous tab");
     line("Esc", "Dismiss a panel or return to the picker");
     line("o   t   M", "Library, chapters, marks");
     line("#paper #typst #outline #locked #djvu", "Combine tags to filter the library");

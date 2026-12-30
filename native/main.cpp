@@ -5,7 +5,7 @@ class Application : public QApplication {
   public:
     using QApplication::QApplication;
     Window *window = nullptr;
-    QString pending;
+    QStringList pending;
     bool event(QEvent *event) override {
         if (event->type() == QEvent::FileOpen) {
             auto file = static_cast<QFileOpenEvent *>(event)->file();
@@ -14,7 +14,7 @@ class Application : public QApplication {
                 window->show();
                 window->raise();
             } else
-                pending = file;
+                pending.append(file);
             return true;
         }
         return QApplication::event(event);
@@ -42,7 +42,8 @@ int main(int argc, char **argv) {
         QCoreApplication app(argc, argv);
         QTextStream stream(stdout);
         if (help) {
-            stream << "Usage: leaflet [PDF | DJVU | OPTION]\n"
+            stream << "Usage: leaflet [DOCUMENT… | OPTION]\n"
+                      "  Open PDF and DjVu files in separate tabs\n"
                       "  --init-config     Create config.toml if missing\n"
                       "  --default-config  Print the TOML template\n"
                       "  --check-config    Validate settings and print the config path\n"
@@ -107,10 +108,10 @@ int main(int argc, char **argv) {
     Window window;
     app.window = &window;
     window.show();
-    if (!app.pending.isEmpty())
-        window.open(app.pending);
-    else if (argc > 1 && !app.arguments()[1].startsWith("-psn"))
-        window.open(app.arguments()[1]);
+    for (const auto &file : std::as_const(app.pending))
+        window.open(file);
+    for (const auto &file : app.arguments().mid(1))
+        if (!file.startsWith("-psn")) window.open(file);
     int result = app.exec();
     app.window = nullptr;
     return result;

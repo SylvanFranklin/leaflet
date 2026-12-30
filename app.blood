@@ -90,6 +90,7 @@ priv fn command(mut r: Reader, input: str) -> str {
     }
     match s {
         "q" | "quit" => "quit"
+        "tabnew" | "tabclose" | "tabnext" | "tabprevious" => s
         "o" | "open" | "library" => "library"
         "set dark" | "set light" | "dark" | "lights" | "reload" | "help" | "toc" | "marks" | "config" | "define" | "info" | "fullscreen" | "rescan" => s
         "fit" | "width" => {
@@ -118,6 +119,8 @@ priv fn key(mut r: Reader, k: str) -> str {
     if k == "Escape" { return "picker" }
     if k.starts_with(":") { return command(mut r, k[1..k.len()]) }
     if prefix == 1 && k == "g" { return jump(mut r, n) }
+    if prefix == 1 && k == "t" { return if count == 0 { "tabnext" } else { "tab $count" } }
+    if prefix == 1 && k == "T" { return "tabprevious" }
     if prefix == 2 && k == "z" {
         r.y = std.num.max(0, (r.paper_h - r.height) / 2)
         return "draw"

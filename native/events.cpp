@@ -153,16 +153,16 @@ void Window::wheelEvent(QWheelEvent *e) {
         action(dy > 0 ? "+" : "-");
         return;
     }
-    if ((dy < 0 && r.y >= r.paper_h - r.height) || (dy > 0 && !r.y)) {
+    if ((dy < 0 && tab->r.y >= tab->r.paper_h - tab->r.height) || (dy > 0 && !tab->r.y)) {
         if (e->phase() == Qt::ScrollMomentum) return;
         auto now = QDateTime::currentMSecsSinceEpoch();
         if (now - lastTurn < 260) return;
         lastTurn = now;
     }
-    auto step = r.step;
-    r.step = qAbs(dy);
+    auto step = tab->r.step;
+    tab->r.step = qAbs(dy);
     action(dy < 0 ? "j" : "k");
-    r.step = step;
+    tab->r.step = step;
 }
 void Window::mousePressEvent(QMouseEvent *e) {
     if (!dictionary.isHidden()) return;
@@ -182,14 +182,14 @@ void Window::mousePressEvent(QMouseEvent *e) {
             input.setFocus();
         return;
     }
-    if (mode != Reading || opening || framePage != r.page || !paper().contains(e->pos())) return;
+    if (mode != Reading || opening || framePage != tab->r.page || !paper().contains(e->pos())) return;
     if (previewPage || !hints.isEmpty()) {
         resetHints();
         return;
     }
     anchor = position(e->position());
     if (e->button() == Qt::RightButton) {
-        for (auto &l : pages.value(r.page).links)
+        for (auto &l : tab->pages.value(tab->r.page).links)
             if (l.page && l.box.contains(anchor)) {
                 follow(l, true);
                 return;
@@ -198,7 +198,7 @@ void Window::mousePressEvent(QMouseEvent *e) {
         return;
     }
     dragging = true;
-    selection = {};
+    tab->selection = {};
     ++selectID;
     update();
 }
@@ -209,7 +209,7 @@ void Window::mouseMoveEvent(QMouseEvent *e) {
         select(point, false);
         return;
     }
-    for (auto &link : pages.value(r.page).links)
+    for (auto &link : tab->pages.value(tab->r.page).links)
         if (link.box.contains(point)) {
             setCursor(Qt::PointingHandCursor);
             return;
@@ -224,7 +224,7 @@ void Window::mouseReleaseEvent(QMouseEvent *e) {
         select(pt, false);
         return;
     }
-    for (auto &link : pages.value(r.page).links)
+    for (auto &link : tab->pages.value(tab->r.page).links)
         if (link.box.contains(pt)) {
             if (link.page)
                 jump(link.page);
@@ -252,9 +252,8 @@ void Window::dragEnterEvent(QDragEnterEvent *e) {
 }
 void Window::dropEvent(QDropEvent *e) {
     for (auto url : e->mimeData()->urls())
-        if (url.isLocalFile()) {
+        if (url.isLocalFile() && !Document::title(url.fileName()).isEmpty()) {
             open(url.toLocalFile());
             e->acceptProposedAction();
-            return;
         }
 }

@@ -19,7 +19,7 @@ class ViewerBenchmark {
         timer.start();
         w.open(file);
         printf("First page ready %.2f ms\n", wait(w, 1));
-        if (w.r.pages < 2) return 0;
+        if (w.tab->r.pages < 2) return 0;
         w.action("J");
         timer.restart();
         wait(w, 2);

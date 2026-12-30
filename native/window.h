@@ -7,6 +7,20 @@
 QFont readerFont();
 class TagIndex;
 
+// Use the native tab model for accessibility, hit testing and overflow.
+class DocumentBar final : public QTabBar {
+  public:
+    explicit DocumentBar(QWidget *parent);
+    void append(const QString &path);
+    static constexpr int barHeight = 34;
+
+  protected:
+    QSize tabSizeHint(int index) const override;
+    QSize minimumTabSizeHint(int index) const override;
+    void paintEvent(QPaintEvent *) override;
+    void mouseReleaseEvent(QMouseEvent *) override;
+};
+
 // A transparent child covers the current view, including any live picker controls.
 class DictionaryPanel : public QWidget {
   public:
@@ -28,10 +42,14 @@ class Window : public QWidget {
     static constexpr int navigatorHeader = 52, navigatorRow = 36, navigatorInset = 7;
     enum Mode { Library, Contents, Marks, Reading, Search, Password };
     Mode mode = Library, origin = Library;
-    QString configDir, path, password, pendingPath, queuedFile;
-    bool pendingOutline = false, queuedOutline = false;
+    QString configDir, pendingPath;
+    bool pendingOutline = false;
+    struct OpenRequest {
+        QString file;
+        bool outline;
+    };
+    QQueue<OpenRequest> openQueue;
     Settings prefs;
-    leaflet_Reader r{};
     QSettings history;
     QLineEdit input{this};
     QPushButton onlyPapers{"#paper", this}, onlyTypst{"#typst", this}, onlyOutline{"#outline", this};
@@ -41,24 +59,52 @@ class Window : public QWidget {
     bool tagging = false;
     QPixmap logo{":/assets/leaflet.png"};
     QVector<Book> books;
-    QVector<Chapter> chapters, rows;
+    QVector<Chapter> rows;
     QByteArray catalog;
     QVector<int> matches;
     int selected = 0, first = 0;
-    bool scanning = false, opening = false, searching = false, dragging = false;
-    bool chaptersReady = false;
+    bool scanning = false, opening = false, dragging = false;
     QString message;
     QTimer toast, refresh, renderDelay;
-    QVector<int> back, forward;
-    QMap<QString, int> marks;
     struct Hit {
         int page;
         QRectF box;
     };
-    QVector<Hit> hits;
-    QHash<int, QPair<int, int>> hitRanges;
-    int hit = -1;
-    Selection selection;
+    struct Tab {
+        const quint64 id;
+        const QString path, password;
+        leaflet_Reader r{};
+        QVector<int> back, forward;
+        QMap<QString, int> marks;
+        QVector<Chapter> chapters;
+        bool chaptersReady = false;
+        QHash<int, PageInfo> pages;
+        Selection selection;
+        QVector<Hit> hits;
+        QHash<int, QPair<int, int>> hitRanges;
+        int hit = -1, direction = 1;
+        bool searching = false, pendingHit = false;
+        std::atomic_uint query = 0;
+        Tab(quint64 id = 0, QString path = {}, QString password = {})
+            : id(id), path(std::move(path)), password(std::move(password)) {}
+    };
+    using TabPtr = std::shared_ptr<Tab>;
+    QVector<TabPtr> tabs;
+    TabPtr tab = std::make_shared<Tab>();
+    quint64 nextID = 0;
+    DocumentBar tabBar{this};
+    QToolButton addButton{this};
+    void setupTabs();
+    void arrangeTabs();
+    bool showBar() const;
+    QRect viewport() const;
+    void newTab();
+    void switchTab(int number);
+    void cycleTabs(int step);
+    void closeTab(int number);
+    void openNext();
+    void activate(const TabPtr &next);
+    void finishOpen(const TabPtr &next, int count);
     struct Hint {
         QString code;
         Link link;
@@ -74,7 +120,6 @@ class Window : public QWidget {
     void drawHints(QPainter &p);
     std::atomic_uint previewID = 0;
     QPointF anchor;
-    QHash<int, PageInfo> pages;
     QCache<QString, QImage> images;
     QImage frame;
     QRect frameClip;
@@ -82,12 +127,13 @@ class Window : public QWidget {
     int framePage = 0;
     bool frameDark = false;
     QString requested;
-    int direction = 1;
     qint64 lastTurn = 0;
-    // Only the render worker owns this document. Search has an independent context.
-    std::unique_ptr<Document> document;
+    // Only the serial renderer touches native handles. Share a bounded working
+    // set across tabs, independent of how many files the user has open.
+    QCache<quint64, Document> engines{3};
+    Document *engine(const TabPtr &source);
     QThreadPool renderer, finder, files, tagger;
-    std::atomic_uint generation = 0, query = 0, index = 0, renderID = 0, selectID = 0;
+    std::atomic_uint index = 0, renderID = 0, selectID = 0;
     bool navigator() const { return mode == Contents || mode == Marks; }
     bool picker() const { return mode == Library || navigator(); }
     bool prompting() const { return mode > Reading; }
@@ -98,7 +144,7 @@ class Window : public QWidget {
     QRect paper() const;
     QPointF position(QPointF point) const;
     int capacity() const;
-    void save();
+    void save(const TabPtr &source);
     void openFile();
     void commandPalette();
     void runPaletteCommand(const QString &key);

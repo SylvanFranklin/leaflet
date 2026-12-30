@@ -3,7 +3,7 @@
 width = 960           # 490..16384
 height = 760          # 360..16384
 fullscreen = false
-
+show_single_tab = false # keep the tab bar visible with just one open document
 
 [reader]
 resume = true         # restore the last page when reopening a document

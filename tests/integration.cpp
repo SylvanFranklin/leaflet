@@ -116,6 +116,11 @@ static void taggedPdf(const QString &file, const QByteArray &info, const QByteAr
 }
 
 class Smoke {
+#ifdef Q_OS_MACOS
+    static constexpr auto physicalControl = Qt::MetaModifier;
+#else
+    static constexpr auto physicalControl = Qt::ControlModifier;
+#endif
     static void prepareWindow(Window &w) {
         w.setAttribute(Qt::WA_ShowWithoutActivating);
         // Keep live mouse and trackpad events out of the native test window.
@@ -197,7 +202,7 @@ class Smoke {
         auto details = w.books[w.matches.first()].details;
         CHECK(details.tags == (Book::DjVu | Book::Outline) && details.pages == 2 && details.chapters == 2);
         QTest::keyClick(&w.input, Qt::Key_Return);
-        WAIT(w.framePage == 1 && w.chaptersReady);
+        WAIT(w.framePage == 1 && w.tab->chaptersReady);
         CHECK(!w.frameDark && w.frame.pixelColor(0, 0) == Qt::white);
         CHECK(w.grab().toImage().pixelColor(0, 0) == Qt::black);
         w.grab().save("djvu-light.png");
@@ -211,8 +216,8 @@ class Smoke {
         WAIT(w.frameDark);
         CHECK(w.frame.pixelColor(0, 0) == Qt::black);
         w.search("maple");
-        WAIT(!w.searching && w.hit == 0 && w.framePage == 1);
-        CHECK(w.hits.size() == 1 && w.hits.first().box == hits.first());
+        WAIT(!w.tab->searching && w.tab->hit == 0 && w.framePage == 1);
+        CHECK(w.tab->hits.size() == 1 && w.tab->hits.first().box == hits.first());
         w.grab().save("djvu-hit.png");
         w.action("Escape");
         CHECK(w.mode == Window::Library && w.palette().window().color() == Qt::black);
@@ -224,7 +229,130 @@ class Smoke {
         CHECK(w.mode == Window::Library && w.prefs.darkPages && w.input.text() == "field");
         QTest::keyClick(&w.input, Qt::Key_Return);
         WAIT(w.mode == Window::Reading && !w.opening && w.framePage == 1);
-        CHECK(w.path.endsWith(".pdf") && w.frameDark);
+        CHECK(w.tab->path.endsWith(".pdf") && w.frameDark);
+    }
+    static void documentTabs(const QString &root) {
+        const auto dir = QDir(root).canonicalPath() + "/Tabs";
+        CHECK(QDir().mkpath(dir));
+        const auto a = dir + "/Field guide to trees.pdf";
+        const auto b = dir + "/Wildflowers.pdf";
+        const auto c = dir + "/Silver birch.djvu";
+        makePdf(a);
+        linkedPdf(b);
+        CHECK(QFile::copy(":/tests/field.djvu.fixture", c));
+        put(root + "/leaflet/config.toml",
+            ("[reader]\ntraffic_lights=false\ncache_mib=32\n[library]\nraymarch=false\npaths=['" + dir + "']")
+                .toUtf8());
+        Window w;
+        prepareWindow(w);
+        w.show();
+        WAIT(!w.scanning && !w.tagging && w.matches.size() == 3);
+        w.open(a);
+        WAIT(w.framePage == 1 && w.tab->chaptersReady);
+        // Route shortcuts inside this process without activating Leaflet over
+        // the user's foreground app. activateWindow() would steal OS focus.
+        QT_WARNING_PUSH
+        QT_WARNING_DISABLE_DEPRECATED
+        QApplication::setActiveWindow(&w);
+        QT_WARNING_POP
+        CHECK(w.tabs.size() == 1 && !w.tabBar.isVisible() && w.viewport() == w.rect());
+        QTest::keyClicks(&w, "3G");
+        WAIT(w.framePage == 3);
+        QTest::keyClicks(&w, "s+jjma");
+        const auto saved = w.tab->r;
+        CHECK(saved.page == 3 && saved.y > 0 && saved.zoom == 110);
+        QTest::keyClick(&w, Qt::Key_T, Qt::ControlModifier);
+        CHECK(w.mode == Window::Library && w.tabBar.isVisible());
+        QTest::keyClicks(&w.input, "wild");
+        QTest::keyClick(&w.input, Qt::Key_Return);
+        WAIT(w.tabs.size() == 2 && w.framePage == 1 && w.tab->chaptersReady);
+        CHECK(w.tab->path == b && w.tab->r.zoom == 100 && !w.tab->r.fit_width);
+        CHECK(w.tab->marks.isEmpty() && w.tab->back.isEmpty() && w.tab->chapters.size() == 2);
+        QTest::keyClicks(&w, "Gmb");
+        WAIT(w.framePage == 2);
+        w.open(c);
+        WAIT(w.tabs.size() == 3 && w.framePage == 1);
+        CHECK(w.tabBar.currentIndex() == 2 && w.tabBar.count() == 3);
+        QTest::keyClick(&w, Qt::Key_1, Qt::ControlModifier);
+        CHECK(w.tab->path == a && w.tab->r.page == saved.page && w.tab->r.zoom == saved.zoom);
+        CHECK(w.tab->r.fit_width && w.tab->r.x == saved.x && w.tab->r.y == saved.y);
+        CHECK(w.tab->marks.value("a") == 3 && w.tab->back == QVector<int>{1});
+        WAIT(w.framePage == 3);
+        w.search("maple");
+        QTest::keyClick(&w, Qt::Key_2, Qt::ControlModifier);
+        CHECK(w.tab->path == b && w.tab->r.page == 2 && w.tab->marks.value("b") == 2);
+        CHECK(w.tab->hits.isEmpty() && w.tab->selection.text.isEmpty());
+        WAIT(!w.tabs.first()->searching);
+        CHECK(w.tabs.first()->hits.size() == 1 && w.tab->hits.isEmpty());
+        QTest::keyClicks(&w, "gt");
+        CHECK(w.tab->path == c);
+        QTest::keyClicks(&w, "gT");
+        CHECK(w.tab->path == b);
+        QTest::keyClicks(&w, "1gt");
+        CHECK(w.tab->path == a && w.tab->hit == 0);
+        QTest::keyClicks(&w, "ggs");
+        WAIT(w.framePage == 1);
+        w.grab().save("document-tabs.png");
+        QTest::keyClicks(&w, "t");
+        QTest::keyClick(&w.input, Qt::Key_3, Qt::ControlModifier);
+        CHECK(w.mode == Window::Reading && w.tab->path == c && w.input.isHidden());
+        QTest::keyClicks(&w, "D");
+        QTest::keyClick(&w.dictionary.word, Qt::Key_2, Qt::ControlModifier);
+        CHECK(w.dictionary.isHidden() && w.tab->path == b);
+        QTest::keyClick(&w, Qt::Key_9, Qt::ControlModifier);
+        CHECK(w.tab->path == b && w.tab->r.count == 0);
+        QTest::keyClick(&w, Qt::Key_Tab, physicalControl);
+        CHECK(w.tab->path == c);
+        QTest::keyClick(&w, Qt::Key_Tab, physicalControl | Qt::ShiftModifier);
+        CHECK(w.tab->path == b);
+        QTest::mouseClick(&w.addButton, Qt::LeftButton);
+        CHECK(w.mode == Window::Library && w.tabBar.isVisible());
+        w.grab().save("tab-library.png");
+        QTest::keyClick(&w.input, Qt::Key_1, Qt::ControlModifier);
+        CHECK(w.tab->path == a && w.mode == Window::Reading);
+        QTest::mouseClick(&w.tabBar, Qt::LeftButton, {}, w.tabBar.tabRect(1).center());
+        CHECK(w.tab->path == b);
+        w.open(a);
+        CHECK(w.tab->path == a && w.tabs.size() == 3 && !w.opening);
+        QTest::mouseClick(w.tabBar.tabButton(1, QTabBar::RightSide), Qt::LeftButton);
+        CHECK(w.tabs.size() == 2 && w.tab->path == a && w.tabs.last()->path == c);
+        QTest::keyClick(&w, Qt::Key_W, Qt::ControlModifier);
+        CHECK(w.tabs.size() == 1 && w.tab->path == c && w.tabBar.isHidden());
+        QTest::keyClick(&w, Qt::Key_W, Qt::ControlModifier);
+        CHECK(w.tabs.isEmpty() && w.mode == Window::Library && w.isVisible() && w.tab->path.isEmpty());
+
+        // Drop more than nine documents in one event. No file should be lost
+        // while the first opens, even with a duplicate and a missing file.
+        QMimeData data;
+        QList<QUrl> files{QUrl::fromLocalFile(a), QUrl::fromLocalFile(dir + "/absent.pdf"),
+                          QUrl::fromLocalFile(a)};
+        for (int i = 2; i <= 11; ++i) {
+            auto file = dir + "/Volume " + QString::number(i) + ".pdf";
+            linkedPdf(file);
+            files << QUrl::fromLocalFile(file);
+        }
+        data.setUrls(files);
+        QDropEvent drop(QPointF(100, 100), Qt::CopyAction, &data, Qt::LeftButton, {});
+        w.dropEvent(&drop);
+        WAIT(!w.opening && w.openQueue.isEmpty() && w.framePage == 1);
+        CHECK(w.tabs.size() == 11 && w.tabBar.currentIndex() == 10 && w.tab->path.endsWith("11.pdf"));
+        w.resize(510, 420);
+        for (int i = 1; i <= 9; ++i) {
+            QTest::keyClick(&w, Qt::Key(Qt::Key_0 + i), Qt::ControlModifier);
+            CHECK(w.tab == w.tabs[i - 1] && w.tabBar.currentIndex() == i - 1);
+        }
+        QTest::keyClicks(&w, "11gt");
+        WAIT(w.framePage == 1 && w.tabBar.currentIndex() == 10 && w.tab->r.width == 510);
+        CHECK(w.tabBar.rect().intersects(w.tabBar.tabRect(10)));
+        w.grab().save("tabs-overflow.png");
+        for (int i = 0; i < 40; ++i)
+            w.switchTab(i % w.tabs.size());
+        w.switchTab(0);
+        w.action("G");
+        WAIT(w.framePage == 5);
+        CHECK(w.tab->path == a && w.images.totalCost() <= w.images.maxCost());
+        w.renderer.waitForDone();
+        CHECK(w.engines.size() <= w.engines.maxCost());
     }
     static void libraryTags(const QString &root) {
         const auto base = QDir(root).canonicalPath() + "/Shelf";
@@ -333,20 +461,20 @@ class Smoke {
         w.input.setText("#OutLine #typst notes");
         CHECK(w.matches.size() == 1 && w.onlyOutline.isChecked());
         w.grab().save("outline-picker.png");
-        QTest::keyClick(&w.input, Qt::Key_T, Qt::ControlModifier);
-        WAIT(w.mode == Window::Contents && w.chapters.size() == 2 && w.framePage == 1);
-        CHECK(w.path == nested && !w.onlyOutline.isVisible() && w.chapters.last().depth == 1);
+        QTest::keyClick(&w.input, Qt::Key_T, physicalControl);
+        WAIT(w.mode == Window::Contents && w.tab->chapters.size() == 2 && w.framePage == 1);
+        CHECK(w.tab->path == nested && !w.onlyOutline.isVisible() && w.tab->chapters.last().depth == 1);
         QTest::keyClicks(&w.input, "ref");
         QTest::keyClick(&w.input, Qt::Key_Return);
         WAIT(w.mode == Window::Reading && w.framePage == 2);
         QTest::keyClick(&w, Qt::Key_Escape);
         w.input.setText("#locked");
         CHECK(w.matches.size() == 1 && w.books[w.matches[0]].details.tags == Book::Locked);
-        QTest::keyClick(&w.input, Qt::Key_T, Qt::ControlModifier);
+        QTest::keyClick(&w.input, Qt::Key_T, physicalControl);
         WAIT(w.mode == Window::Password && w.input.echoMode() == QLineEdit::Password);
         QTest::keyClicks(&w.input, "trees");
         QTest::keyClick(&w.input, Qt::Key_Return);
-        WAIT(w.mode == Window::Contents && w.chapters.size() == 2 && w.framePage == 1);
+        WAIT(w.mode == Window::Contents && w.tab->chapters.size() == 2 && w.framePage == 1);
         CHECK(w.input.echoMode() == QLineEdit::Normal && w.input.text().isEmpty());
         QTest::keyClick(&w.input, Qt::Key_Escape);
         QTest::keyClick(&w, Qt::Key_Escape);
@@ -370,7 +498,7 @@ class Smoke {
         const auto page = w.grab().toImage();
         const auto frame = w.frame.cacheKey();
         w.prefs.dictionary = glossary;
-        w.selection.text = "maple";
+        w.tab->selection.text = "maple";
         QTest::keyClicks(&w, "D");
         WAIT(panel.isVisible() && panel.result.toPlainText() == "a tree");
         CHECK(w.focusWidget() == &panel.result);
@@ -384,7 +512,7 @@ class Smoke {
         w.files.waitForDone();
         QCoreApplication::processEvents();
         CHECK(panel.isHidden() && panel.result.toPlainText().isEmpty());
-        w.selection = {};
+        w.tab->selection = {};
         QTest::keyClicks(&w, "d");
         CHECK(panel.isVisible() && panel.word.isVisible() && panel.result.isHidden());
         CHECK(w.focusWidget() == &panel.word);
@@ -414,9 +542,9 @@ class Smoke {
         auto size = w.size();
         w.resize(w.minimumSize());
         CHECK(w.rect().contains(panel.box) && panel.box.contains(panel.result.geometry()));
-        const auto y = w.r.y;
+        const auto y = w.tab->r.y;
         QTest::keyClicks(w.focusWidget(), "j");
-        CHECK(panel.result.verticalScrollBar()->value() > 0 && w.r.y == y);
+        CHECK(panel.result.verticalScrollBar()->value() > 0 && w.tab->r.y == y);
         QTest::keyClicks(w.focusWidget(), "k");
         CHECK(panel.result.verticalScrollBar()->value() == 0);
         QTest::keyClicks(w.focusWidget(), "D");
@@ -424,18 +552,19 @@ class Smoke {
         w.resize(size);
     }
     static void panels(Window &w) {
-        WAIT(w.chaptersReady);
+        WAIT(w.tab->chaptersReady);
         const auto page = w.grab().toImage();
-        CHECK(w.r.width == w.width() && w.r.height == w.height() && w.paper().left() == 0);
-        CHECK(w.r.fit_width && w.r.y == 80);
+        CHECK(w.tab->r.width == w.width() && w.tab->r.height == w.height() && w.paper().left() == 0);
+        CHECK(w.tab->r.fit_width && w.tab->r.y == 80);
         const auto pageID = w.frame.cacheKey();
         const auto title = w.windowTitle();
         QTest::keyClicks(&w, "t");
         CHECK(w.mode == Window::Contents && w.windowTitle() == title && w.matches.isEmpty());
         QTest::keyClicks(&w.input, "bud");
         // Simulate an outline arriving after the first few keystrokes.
-        w.chapters = {{"A field guide to trees", 1}, {"Leaves and stems", 1, 1},    {"Winter buds", 2, 1},
-                      {"Bark and sapwood", 3, 1},    {"Identifying evergreens", 4}, {"Further reading", 5}};
+        w.tab->chapters = {{"A field guide to trees", 1}, {"Leaves and stems", 1, 1},
+                           {"Winter buds", 2, 1},         {"Bark and sapwood", 3, 1},
+                           {"Identifying evergreens", 4}, {"Further reading", 5}};
         w.list(Window::Contents);
         CHECK(w.input.text() == "bud" && w.matches.size() == 1);
         w.input.clear();
@@ -450,11 +579,11 @@ class Smoke {
         QTest::keyClicks(&w.input, "ever");
         CHECK(w.navigatorBox().top() == box.top() && w.navigatorBox().height() < box.height());
         QTest::keyClick(&w.input, Qt::Key_Escape);
-        CHECK(w.mode == Window::Reading && w.r.y == 80 && w.r.page == 1 && w.r.fit_width);
+        CHECK(w.mode == Window::Reading && w.tab->r.y == 80 && w.tab->r.page == 1 && w.tab->r.fit_width);
         CHECK(w.grab().toImage() == page);
         QTest::keyClicks(&w, "t");
         QTest::mouseClick(&w, Qt::LeftButton, Qt::NoModifier, QPoint(10, 40));
-        CHECK(w.mode == Window::Reading && w.r.page == 1 && !w.dragging);
+        CHECK(w.mode == Window::Reading && w.tab->r.page == 1 && !w.dragging);
         QTest::keyClicks(&w, "M");
         CHECK(w.mode == Window::Marks && w.navigatorBox().contains(w.input.geometry()));
         QTest::keyClick(&w.input, Qt::Key_Escape);
@@ -481,20 +610,20 @@ class Smoke {
         QTest::keyClicks(&w, "t");
         w.grab().save("chapters-dark.png");
         for (int i = 0; i < 40; ++i)
-            w.chapters.append({QString("Appendix %1").arg(i), 5});
+            w.tab->chapters.append({QString("Appendix %1").arg(i), 5});
         w.list(Window::Contents);
         w.resize(510, 380);
-        WAIT(w.r.width == 510 && w.r.height == 380);
+        WAIT(w.tab->r.width == 510 && w.tab->r.height == 380);
         CHECK(w.rect().contains(w.navigatorBox()) && w.navigatorBox().contains(w.input.geometry()));
         QTest::keyClick(&w.input, Qt::Key_PageDown);
         CHECK(w.first > 0 && w.selected < w.first + w.capacity());
         QTest::keyClick(&w.input, Qt::Key_Escape);
-        CHECK(w.mode == Window::Reading && w.r.page == 1);
+        CHECK(w.mode == Window::Reading && w.tab->r.page == 1);
         w.resize(960, 760);
-        WAIT(w.r.width == 960 && w.r.height == 760);
+        WAIT(w.tab->r.width == 960 && w.tab->r.height == 760);
         QTest::keyClicks(&w, "i");
         WAIT(!w.frameDark);
-        w.chapters.clear();
+        w.tab->chapters.clear();
     }
 
   public:
@@ -509,13 +638,13 @@ class Smoke {
             CHECK(replacement.open(QIODevice::WriteOnly));
             replacement.write("[reader]\nzoom=130\nresume=false\n[library]\nraymarch=false");
             CHECK(replacement.commit());
-            WAIT(w.r.zoom == 130);
+            WAIT(w.tab->r.zoom == 130);
             CHECK(!w.prefs.resume && w.refresh.isActive() && w.input.text() == "my search");
             put(config, "[reader]\nzoom='oops'");
             WAIT(w.message.contains("reader.zoom"));
-            CHECK(w.r.zoom == 130);
+            CHECK(w.tab->r.zoom == 130);
             put(config, "[reader]\nzoom=150\n[library]\nraymarch=false");
-            WAIT(w.r.zoom == 150);
+            WAIT(w.tab->r.zoom == 150);
         }
         auto base = root + "/Books";
         auto path = base + "/Forest.PDF";
@@ -655,10 +784,10 @@ class Smoke {
             if (!QTest::qWaitFor([&] { return w.framePage == 1 && !w.frame.isNull(); }, 10000)) {
                 qFatal("Open failed. Mode %d, opening %d, frame %d, page %d, query %s, file %s, requested "
                        "%s, message %s",
-                       int(w.mode), w.opening, w.framePage, int(w.r.page), qPrintable(w.input.text()),
-                       qPrintable(w.path), qPrintable(w.requested), qPrintable(w.message));
+                       int(w.mode), w.opening, w.framePage, int(w.tab->r.page), qPrintable(w.input.text()),
+                       qPrintable(w.tab->path), qPrintable(w.requested), qPrintable(w.message));
             }
-            CHECK(w.r.pages == 5 && w.r.step == 80);
+            CHECK(w.tab->r.pages == 5 && w.tab->r.step == 80);
             CHECK(w.paper().height() == w.height() && !w.input.isVisible());
             CHECK(!w.frameDark && w.frame.pixelColor(0, 0) == Qt::white);
             CHECK(w.paper().x() > 0 && w.grab().toImage().pixelColor(0, 0) == Qt::black);
@@ -667,36 +796,39 @@ class Smoke {
 #endif
             w.grab().save("reader.png");
             QTest::keyClicks(&w, "s");
-            CHECK(w.r.fit_width == 1 && w.r.paper_w == w.width() && w.r.paper_h > w.r.height);
+            CHECK(w.tab->r.fit_width == 1 && w.tab->r.paper_w == w.width() &&
+                  w.tab->r.paper_h > w.tab->r.height);
             QTest::keyClicks(&w, "js");
-            CHECK(w.r.y == w.r.step);
+            CHECK(w.tab->r.y == w.tab->r.step);
             w.resize(720, 760);
-            WAIT(w.r.paper_w == 720 && w.frameSize.width() == qRound(720 * w.devicePixelRatioF()));
-            CHECK(w.r.y == 60 && w.paper().left() == 0);
+            WAIT(w.tab->r.paper_w == 720 && w.frameSize.width() == qRound(720 * w.devicePixelRatioF()));
+            CHECK(w.tab->r.y == 60 && w.paper().left() == 0);
             w.resize(960, 760);
-            WAIT(w.r.paper_w == 960 && w.frameSize.width() == qRound(960 * w.devicePixelRatioF()));
-            if (w.r.y != w.r.step)
+            WAIT(w.tab->r.paper_w == 960 && w.frameSize.width() == qRound(960 * w.devicePixelRatioF()));
+            if (w.tab->r.y != w.tab->r.step)
                 qFatal("Resize changed the reading offset from %d to %d at %dx%d on page %d",
-                       int(w.r.step), int(w.r.y), int(w.r.width), int(w.r.height), int(w.r.page));
+                       int(w.tab->r.step), int(w.tab->r.y), int(w.tab->r.width), int(w.tab->r.height),
+                       int(w.tab->r.page));
             panels(w);
             QTest::keyClicks(&w, "S");
-            CHECK(!w.r.fit_width && w.r.paper_h <= w.r.height);
+            CHECK(!w.tab->r.fit_width && w.tab->r.paper_h <= w.tab->r.height);
             QTest::keyClicks(&w, "xmaG");
-            CHECK(w.r.page == 5 && w.marks["a"] == 2);
+            CHECK(w.tab->r.page == 5 && w.tab->marks["a"] == 2);
             QTest::keyClicks(&w, "'a");
-            CHECK(w.r.page == 2);
+            CHECK(w.tab->r.page == 2);
             QTest::keyClicks(&w, "gg");
-            CHECK(w.r.page == 1);
+            CHECK(w.tab->r.page == 1);
             w.action(":zoom 250");
             w.action("/");
             QTest::keyClicks(&w.input, "maple");
             QTest::keyClick(&w.input, Qt::Key_Return);
-            if (!QTest::qWaitFor([&] { return !w.searching && w.framePage == 3 && w.hit == 0; }, 10000)) {
-                qWarning() << "Search state" << w.mode << w.searching << w.hit << w.hits.size() << w.r.page
-                           << w.framePage << w.requested << w.message;
+            if (!QTest::qWaitFor([&] { return !w.tab->searching && w.framePage == 3 && w.tab->hit == 0; },
+                                 10000)) {
+                qWarning() << "Search state" << w.mode << w.tab->searching << w.tab->hit << w.tab->hits.size()
+                           << w.tab->r.page << w.framePage << w.requested << w.message;
                 qFatal("Missing search result");
             }
-            CHECK(w.r.y > 0);
+            CHECK(w.tab->r.y > 0);
             w.action("I");
             WAIT(w.frameDark);
             w.grab().save("dark.png");
@@ -709,22 +841,26 @@ class Smoke {
             WAIT(w.framePage == 4 && w.frameDark);
             QTest::keyClick(&w, Qt::Key_Escape);
             CHECK(w.mode == Window::Library && w.input.isVisible());
-            CHECK(w.hits.isEmpty() && !w.searching);
+            CHECK(w.tab->hits.isEmpty() && !w.tab->searching);
             CHECK(w.matches.size() == 3);
             w.escape();
             CHECK(w.mode == Window::Reading);
             linkedPdf(root + "/references.pdf");
             w.open(root + "/references.pdf");
-            WAIT(w.framePage == 1 && !w.chapters.isEmpty());
-            CHECK(w.pages[1].links.size() == 1 && w.chapters.size() == 2);
-            CHECK(w.chapters.last().page == 2 && w.chapters.last().depth == 1);
-            // A blank dark PDF should be black down to its last pixel, with no reader labels or bar.
-            auto blank = w.grab().toImage();
+            WAIT(w.framePage == 1 && !w.tab->chapters.isEmpty());
+            CHECK(w.tab->pages[1].links.size() == 1 && w.tab->chapters.size() == 2);
+            CHECK(w.tab->chapters.last().page == 2 && w.tab->chapters.last().depth == 1);
+            // The numbered strip lives outside the reading area, even at high DPI.
+            CHECK(w.tabBar.isVisible() && w.tabBar.count() == 2 &&
+                  w.viewport().top() == DocumentBar::barHeight);
+            CHECK(w.paper().top() == w.viewport().top() && w.tab->r.height == w.viewport().height());
+            w.grab().save("tabs-blank.png");
+            auto blank = w.grab(w.viewport()).toImage();
             auto solid = blank;
             solid.fill(Qt::black);
             CHECK(blank == solid);
             QTest::keyClicks(&w, "sf");
-            CHECK(w.r.fit_width && w.hints.size() == 1);
+            CHECK(w.tab->r.fit_width && w.hints.size() == 1);
             QTest::keyClick(&w, Qt::Key_Escape);
             CHECK(w.hints.isEmpty() && w.mode == Window::Reading);
             QTest::keyClicks(&w, "f");
@@ -736,7 +872,7 @@ class Smoke {
             w.action("p");
             w.action("a");
             WAIT(!w.preview.isNull());
-            CHECK(w.r.page == 1);
+            CHECK(w.tab->r.page == 1);
             CHECK(w.preview.pixelColor(0, 0) == Qt::black);
             QTest::keyClicks(&w, "i");
             WAIT(!w.frameDark);
@@ -747,7 +883,7 @@ class Smoke {
             CHECK(w.preview.pixelColor(0, 0) == Qt::black);
             w.action("Enter");
             WAIT(w.framePage == 2);
-            CHECK(w.r.paper_w > w.r.paper_h);
+            CHECK(w.tab->r.paper_w > w.tab->r.paper_h);
             w.action("C-o");
             WAIT(w.framePage == 1);
             w.action("t");
@@ -760,13 +896,14 @@ class Smoke {
             Window w;
             w.open(path);
             WAIT(w.framePage == 4);
-            CHECK(w.marks["a"] == 2);
+            CHECK(w.tab->marks["a"] == 2);
             CHECK(w.frameDark);
             w.open(root + "/missing.pdf");
             CHECK(w.framePage == 4 && !w.message.isEmpty());
         }
         libraryTags(root);
         djvu(root);
+        documentTabs(root);
         if (qEnvironmentVariableIsSet("LEAFLET_TEST_DOWNLOAD")) {
             Window live;
             live.show();
@@ -777,8 +914,8 @@ class Smoke {
                 dialog->accept();
             });
             live.downloadReference();
-            CHECK(QTest::qWaitFor([&] { return !live.path.isEmpty(); }, 45000));
-            CHECK(live.path.startsWith(root + "/papers/") && live.r.pages == 70);
+            CHECK(QTest::qWaitFor([&] { return !live.tab->path.isEmpty(); }, 45000));
+            CHECK(live.tab->path.startsWith(root + "/papers/") && live.tab->r.pages == 70);
         }
     }
 };

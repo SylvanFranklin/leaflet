@@ -13,10 +13,10 @@ void Window::resetHints() {
 void Window::beginHints(bool peek) {
     resetHints();
     previewMode = peek;
-    auto meta = pages.value(r.page);
-    auto viewport = QRectF(position({0, 0}), position({double(width()), double(height())}));
+    auto meta = tab->pages.value(tab->r.page);
+    auto visible = QRectF(position(viewport().topLeft()), position({double(width()), double(height())}));
     for (const auto &link : meta.links)
-        if (viewport.intersects(link.box) && (!peek || link.page > 0)) hints.append({{}, link});
+        if (visible.intersects(link.box) && (!peek || link.page > 0)) hints.append({{}, link});
     for (int i = 0; i < hints.size(); i++) {
         uint8_t bytes[8];
         auto length = leaf_hint(i, hints.size(), bytes, sizeof(bytes));
@@ -41,11 +41,12 @@ void Window::follow(Link link, bool peek) {
     }
     previewPage = link.page;
     auto id = previewID.load();
-    auto area = QSize(width() - 110, height() - 140) * devicePixelRatioF();
+    auto area = QSize(width() - 110, viewport().height() - 140) * devicePixelRatioF();
     renderer.start(
-        [this, id, area, page = link.page, dark = prefs.darkPages] {
+        [this, id, area, source = tab, page = link.page, dark = prefs.darkPages] {
             if (id != previewID) return;
-            auto sz = document->info(page).size;
+            auto *document = engine(source);
+            auto sz = document ? document->info(page).size : QSizeF();
             if (sz.isEmpty() || !std::isfinite(sz.width() + sz.height())) {
                 QMetaObject::invokeMethod(this, [this, id] {
                     if (id == previewID) {

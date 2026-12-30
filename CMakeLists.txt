@@ -38,7 +38,7 @@ else()
     target_link_libraries(reader PUBLIC ${MUPDF_SHARED})
   endif()
 endif()
-add_library(frontend STATIC native/window.cpp native/events.cpp native/paint.cpp
+add_library(frontend STATIC native/window.cpp native/tabs.cpp native/events.cpp native/paint.cpp
   native/links.cpp native/render.cpp native/commands.cpp native/palette.cpp native/papers.cpp)
 target_link_libraries(frontend PUBLIC reader Qt6::Network)
 add_executable(Leaflet MACOSX_BUNDLE native/main.cpp)

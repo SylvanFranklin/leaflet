@@ -33,7 +33,7 @@ struct Settings {
     int step = 60, zoom = 100, cache = 128;
     QMap<QString, QString> keys;
     QSize windowSize{960, 760};
-    bool fullscreen = false, resume = true;
+    bool fullscreen = false, showSingleTab = false, resume = true;
     int refreshSeconds = 120;
     QString dictionary, warning, query;
     QJsonObject effective;

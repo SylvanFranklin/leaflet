@@ -51,6 +51,7 @@ bool Window::eventFilter(QObject *obj, QEvent *event) {
             if (code == Qt::Key_PageDown) move = capacity();
             if (code == Qt::Key_PageUp) move = -capacity();
             if (move) {
+                if (mode == Library) librarySelectionMoved = true;
                 selected = qBound(0, selected + move, qMax(0, int(matches.size()) - 1));
                 arrange();
                 return true;
@@ -152,6 +153,7 @@ void Window::wheelEvent(QWheelEvent *e) {
     auto dy = e->pixelDelta().isNull() ? e->angleDelta().y() / 2 : e->pixelDelta().y();
     if (!dy) return;
     if (picker()) {
+        if (mode == Library) librarySelectionMoved = true;
         selected = qBound(0, selected + (dy > 0 ? -1 : 1), qMax(0, int(matches.size()) - 1));
         arrange();
         return;
@@ -181,6 +183,7 @@ void Window::mousePressEvent(QMouseEvent *e) {
         }
         int index = indexAt(e->pos());
         if (index >= 0) {
+            if (mode == Library) librarySelectionMoved = true;
             selected = index;
             if (navigator() && e->button() == Qt::LeftButton)
                 choose();

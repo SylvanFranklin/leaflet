@@ -1,4 +1,5 @@
 #include "window.h"
+#include <algorithm>
 #include <cmath>
 
 QRect Window::librarySearchBox() const {
@@ -56,6 +57,7 @@ void Window::filter(bool keepSelection) {
     QString root;
     filterTags = 0;
     if (mode == Library) {
+        if (!keepSelection) librarySelectionMoved = false;
         auto words = q.split(' ', Qt::SkipEmptyParts);
         words.removeIf([&](const QString &token) {
             if (token.startsWith('#')) {
@@ -85,6 +87,20 @@ void Window::filter(bool keepSelection) {
             return (books[i].details.tags & filterTags) != filterTags ||
                    (!root.isEmpty() && !books[i].path.startsWith(root));
         });
+    if (mode == Library) {
+        // Preserve fuzzy rank (or recency for a blank query) within each
+        // group. A paper written in Typst is still a paper.
+        std::stable_partition(matches.begin(), matches.end(),
+                              [&](int i) { return books[i].details.tags & Book::Paper; });
+        if (!q.isEmpty()) {
+            const auto exact = q.normalized(QString::NormalizationForm_C);
+            std::stable_partition(matches.begin(), matches.end(), [&](int i) {
+                return books[i]
+                           .name.normalized(QString::NormalizationForm_C)
+                           .compare(exact, Qt::CaseInsensitive) == 0;
+            });
+        }
+    }
     if (previous == -1) first = 0;
     selected = previous == -1 ? 0 : qMax(0, int(matches.indexOf(previous)));
     if (mode == Contents && q.isEmpty()) {

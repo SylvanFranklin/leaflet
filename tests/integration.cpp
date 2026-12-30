@@ -449,7 +449,7 @@ class Smoke {
         const auto field = base + "/Journal/Field study of ancient oaks.pdf";
         taggedPdf(field, "/Creator (Typst 0.15.1)",
                   R"(<rdf:Description prism:doi="10.1234/abc" prism:publicationName="Ecology"/>)");
-        taggedPdf(base + "/Notes on leaf shape.pdf", "",
+        taggedPdf(base + "/Notes.pdf", "",
                   R"(<rdf:Description><xmp:CreatorTool>Typst 0.14</xmp:CreatorTool></rdf:Description>)");
         taggedPdf(base + "/Winter survival.pdf", "/arXivID (2301.01234v2)");
         taggedPdf(
@@ -491,7 +491,7 @@ class Smoke {
         index.run([] { return true; }, [](const TagIndex::Batch &, bool) { CHECK(false); });
         index.run([] { return false; }, apply);
         CHECK(lookupTags("Field study of ancient oaks") == (Book::Paper | Book::Typst));
-        CHECK(lookupTags("Notes on leaf shape") == Book::Typst);
+        CHECK(lookupTags("Notes") == Book::Typst);
         CHECK(lookupTags("Winter survival") == Book::Paper);
         CHECK(lookupTags("A manual for Typst") == 0);
         CHECK(lookupTags("Forest dynamics") == (Book::Paper | Book::Typst));
@@ -501,7 +501,7 @@ class Smoke {
         CHECK(lookupTags("Website") == 0);
         books = scan(settings);
         TagIndex warm(books, cache);
-        CHECK(!warm.pending() && lookupTags("Notes on leaf shape") == Book::Typst);
+        CHECK(!warm.pending() && lookupTags("Notes") == Book::Typst);
         for (const auto &book : std::as_const(books)) {
             if (book.path == nested) CHECK(book.details.chapters == 2 && book.details.pages == 2);
             if (book.details.tags & Book::Locked) CHECK(!book.details.pages && !book.details.chapters);
@@ -512,6 +512,20 @@ class Smoke {
         w.resize(1050, 820);
         w.show();
         WAIT(!w.scanning && !w.tagging && w.matches.size() == 10);
+        // The library starts with papers, retaining the scan's recency order
+        // within each group, including when the tags arrive asynchronously.
+        QVector<int> papers, rest;
+        for (int i = 0; i < w.books.size(); ++i)
+            (w.books[i].details.tags & Book::Paper ? papers : rest).append(i);
+        CHECK(papers.size() == 5 && w.matches == papers + rest && w.selected == 0);
+        w.input.setText("not");
+        CHECK(w.books[w.matches.first()].path == nested);
+        w.input.setText("#typst not");
+        CHECK(w.matches.size() == 2 && w.books[w.matches.first()].path == nested);
+        w.input.setText("#typst NOTES");
+        CHECK(w.matches.size() == 2 && w.books[w.matches.first()].name == "Notes");
+        w.input.clear();
+        CHECK(w.matches == papers + rest && w.selected == 0);
         CHECK(w.onlyPapers.isVisible() && w.onlyTypst.isVisible() && w.onlyOutline.isVisible());
         CHECK(w.indexAt({100, w.pickerTop() - 1}) == -1);
         CHECK(w.indexAt({100, w.pickerTop()}) == 0);

@@ -94,7 +94,7 @@ class Window : public QWidget {
     CommandPanel commands{this};
     std::atomic_uint lookupID = 0;
     int filterTags = 0;
-    bool tagging = false;
+    bool tagging = false, librarySelectionMoved = false;
     QVector<Book> books;
     QVector<Chapter> rows;
     QByteArray catalog;

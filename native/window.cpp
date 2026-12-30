@@ -231,7 +231,8 @@ void Window::load(bool automatic) {
                 catalog.clear();
             }
             QString chosen;
-            if (mode == Library && selected < matches.size()) chosen = books[matches[selected]].path;
+            if (mode == Library && librarySelectionMoved && selected < matches.size())
+                chosen = books[matches[selected]].path;
             books = std::move(result);
             tagging = tags.pending();
             if (mode == Library) {
@@ -240,6 +241,7 @@ void Window::load(bool automatic) {
                     for (int i = 0; i < matches.size(); ++i) {
                         if (books[matches[i]].path == chosen) {
                             selected = i;
+                            librarySelectionMoved = true;
                             break;
                         }
                     }
@@ -260,11 +262,14 @@ void Window::tagBooks(unsigned id, TagIndex tags) {
         tags.run(cancelled, [this, id](TagIndex::Batch batch, bool done) {
             QMetaObject::invokeMethod(this, [this, id, batch = std::move(batch), done] {
                 if (index != id) return;
-                for (auto [row, labels] : batch)
+                bool papersChanged = false;
+                for (auto [row, labels] : batch) {
+                    papersChanged |= (books[row].details.tags ^ labels.tags) & Book::Paper;
                     books[row].details = labels;
+                }
                 tagging = !done;
-                if (mode == Library && filterTags)
-                    filter(true);
+                if (mode == Library && (filterTags || papersChanged))
+                    filter(librarySelectionMoved);
                 else if (libraryVisible())
                     update();
             });

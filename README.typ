@@ -10,7 +10,8 @@
 Open a PDF or DjVu file (`.djvu`, `.djv`) from the picker, by dropping it into Leaflet or from the command line.
 On a Mac, use `open -a Leaflet "My Book.pdf"`. The library reads Raymarch’s
 `[extensions.pdf]` paths and exclusions, then adds your Leaflet folders. It
-never scans `node_modules`. A blank query shows the newest modifications first.
+never scans `node_modules`. Papers come first, including papers made with Typst.
+An exact filename match wins. Within each group, a blank query shows the newest files first.
 Type parts of the filename in any order. Use arrows or Ctrl-n/p and Return.
 Escape returns to the picker. There it clears the filter or resumes your document.
 

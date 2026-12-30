@@ -48,4 +48,6 @@ TYPST
 typst compile scan.typ scan.pdf
 mutool draw -q -r 72 -F ppm -o scan.ppm scan.pdf 1
 c44 -dpi 100 scan.ppm scan.djv
-cp field.djvu scan.djv "$out/"
+# Keep the test documents out of the library when developing under a scan root.
+cp field.djvu "$out/field.djvu.fixture"
+cp scan.djv "$out/scan.djv.fixture"

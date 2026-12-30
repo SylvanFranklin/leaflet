@@ -123,15 +123,15 @@ class Smoke {
         w.setWindowFlag(Qt::WindowTransparentForInput);
     }
 
-    // field.djvu is a tiny, self-contained two-page book. The second page has
+    // The field fixture is a tiny, self-contained two-page book. The second page has
     // a 90 degree rotation and is referenced by file ID from a nested bookmark.
     static void djvu(const QString &root) {
         const QString dir = root + "/Mixed";
         const QString path = dir + "/Maple.dJvU";
         CHECK(QDir().mkpath(dir + "/node_modules/pkg"));
-        CHECK(QFile::copy(":/tests/field.djvu", path));
+        CHECK(QFile::copy(":/tests/field.djvu.fixture", path));
         CHECK(QFile::copy(path, dir + "/node_modules/pkg/hidden.djvu"));
-        CHECK(QFile::copy(":/tests/scan.djv", root + "/Silver.DJV"));
+        CHECK(QFile::copy(":/tests/scan.djv.fixture", root + "/Silver.DJV"));
         put(root + "/books.txt", "Silver.DJV\nMixed/Maple.dJvU\nMixed/node_modules/pkg/hidden.djvu\n");
         linkedPdf(dir + "/Field guide.pdf");
         put(dir + "/skip.djvutxt", "not a book");

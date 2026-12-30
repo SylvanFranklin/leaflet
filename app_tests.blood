@@ -16,6 +16,16 @@ test "Vim counts, jumps, command and zoom" {
     assert r.zoom == 800
 }
 
+test "capital K and J zoom by count without turning pages" {
+    let r = sample()
+    assert key(mut r, "2") == "pending"
+    assert key(mut r, "K") == "draw" && r.zoom == 120
+    assert key(mut r, "J") == "draw" && r.zoom == 110
+    assert r.page == 2
+    assert key(mut r, "Space") == "jump" && r.page == 3
+    assert key(mut r, "Backspace") == "jump" && r.page == 2
+}
+
 test "Vim tab commands leave the page and the next count alone" {
     let r = sample()
     assert key(mut r, "g") == "pending"
@@ -30,7 +40,7 @@ test "Vim tab commands leave the page and the next count alone" {
     assert key(mut r, "t") == "toc"
     assert key(mut r, ":tabnew") == "tabnew"
     assert key(mut r, ":tabclose") == "tabclose"
-    assert key(mut r, "J") == "jump" && r.page == 3
+    assert key(mut r, "PageDown") == "jump" && r.page == 3
 }
 
 test "fit width and scrolling across different page sizes" {
@@ -51,7 +61,7 @@ test "escape cancels a count and clears the pending mark key" {
     assert key(mut r, "9") == "pending"
     assert key(mut r, "m") == "pending"
     assert key(mut r, "Escape") == "picker"
-    assert key(mut r, "J") == "jump"
+    assert key(mut r, "PageDown") == "jump"
     assert r.page == 3
     assert key(mut r, "m") == "pending"
     assert key(mut r, "a") == "mark a"

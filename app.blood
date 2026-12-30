@@ -138,8 +138,8 @@ priv fn key(mut r: Reader, k: str) -> str {
             "pending"
         }
         "G" => jump(mut r, if count == 0 { r.pages } else { n })
-        "J" | "PageDown" | "C-f" | "Space" | "Right" => jump(mut r, r.page + n)
-        "K" | "PageUp" | "C-b" | "Backspace" | "Left" => jump(mut r, r.page - n)
+        "PageDown" | "C-f" | "Space" | "Right" => jump(mut r, r.page + n)
+        "PageUp" | "C-b" | "Backspace" | "Left" => jump(mut r, r.page - n)
         "j" | "Down" => vertical(mut r, n * r.step)
         "k" | "Up" => vertical(mut r, -n * r.step)
         "C-d" => vertical(mut r, n * r.height / 2)
@@ -152,8 +152,8 @@ priv fn key(mut r: Reader, k: str) -> str {
         "0" => { r.x = 0
             r.y = 0
             "draw" }
-        "+" | "=" => magnify(mut r, r.zoom + 10 * n)
-        "-" => magnify(mut r, r.zoom - 10 * n)
+        "K" | "+" | "=" => magnify(mut r, r.zoom + 10 * n)
+        "J" | "-" => magnify(mut r, r.zoom - 10 * n)
         "s" | "w" => command(mut r, "width")
         "S" => command(mut r, "fit")
         "F" => "fullscreen"

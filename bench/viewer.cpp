@@ -21,13 +21,13 @@ class ViewerBenchmark {
         w.open(file);
         printf("First page ready %.2f ms\n", wait(w, 1));
         if (w.tab->r.pages < 2) return 0;
-        w.action("J");
+        w.action("PageDown");
         timer.restart();
         wait(w, 2);
         QVector<double> measurements;
         for (int i = 0; i < 100; ++i) {
             timer.restart();
-            w.action(i % 2 ? "J" : "K");
+            w.action(i % 2 ? "PageDown" : "PageUp");
             measurements << wait(w, i % 2 ? 2 : 1);
         }
         std::sort(measurements.begin(), measurements.end());

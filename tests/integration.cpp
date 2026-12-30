@@ -791,7 +791,7 @@ class Smoke {
             ("[extensions.pdf]\npaths=['" + base + "','" + base + "/sub','" + base + "/node_modules/x','" +
              root + "/alias']\nexclude=['excluded']")
                 .toUtf8());
-        put(root + "/leaflet/config.toml", "[reader]\ntraffic_lights=false\nscroll_step=80\n[keys]\nx='J'");
+        put(root + "/leaflet/config.toml", "[reader]\ntraffic_lights=false\nscroll_step=80\n[keys]\nx='PageDown'");
         auto settings = Settings::load(root);
         CHECK(settings.warning.isEmpty() && settings.roots.size() == 4 && settings.step == 80);
         auto books = scan(settings);
@@ -948,6 +948,10 @@ class Smoke {
             panels(w);
             QTest::keyClicks(&w, "S");
             CHECK(!w.tab->r.fit_width && w.tab->r.paper_h <= w.tab->r.height);
+            QTest::keyClicks(&w, "K");
+            CHECK(w.tab->r.zoom == 110 && w.tab->r.page == 1);
+            QTest::keyClicks(&w, "J");
+            CHECK(w.tab->r.zoom == 100 && w.tab->r.page == 1);
             QTest::keyClicks(&w, "xmaG");
             CHECK(w.tab->r.page == 5 && w.tab->marks["a"] == 2);
             QTest::keyClicks(&w, "'a");

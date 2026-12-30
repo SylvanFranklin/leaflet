@@ -562,7 +562,7 @@ void Window::help() {
     line("Ctrl-g", "Show file, page and zoom briefly");
     line("↑ ↓   Ctrl-n/p   ↵", "Choose a result and open it");
     line("j k   h l", "Scroll vertically or horizontally");
-    line("J K   Space", "Next or previous page, advance");
+    line("← →   Space", "Previous or next page, advance");
     line("Ctrl-d/u   Ctrl-f/b", "Half screen, full page");
     line("gg   G   42G", "First, last, or numbered page");
     line("Ctrl-o/i", "Jump back or forward");
@@ -571,7 +571,7 @@ void Window::help() {
     line("ma   'a", "Set or visit mark a");
     line("/   n N   Esc", "Search, next, previous, picker");
     line("s   S", "Fit page width or show the whole page");
-    line("+ −   zz", "Zoom in or out, center vertically");
+    line("K J   + −   zz", "Zoom in or out, center vertically");
     line("y   d / D", "Copy selection or toggle dictionary");
     line("i / I   F", "Invert document colors, fullscreen");
     line("?   q", "Help or quit");

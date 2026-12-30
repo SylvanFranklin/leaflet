@@ -1,6 +1,12 @@
 #include "window.h"
 
 namespace {
+QFont tabFont() {
+    auto face = readerFont();
+    face.setPixelSize(12);
+    return face;
+}
+
 QString shortcutName(const QString &key) {
     return QKeySequence(key).toString(QKeySequence::NativeText);
 }
@@ -26,10 +32,8 @@ DocumentBar::DocumentBar(QWidget *parent) : QTabBar(parent) {
     setElideMode(Qt::ElideMiddle);
     setUsesScrollButtons(true);
     setCursor(Qt::PointingHandCursor);
-    auto face = readerFont();
-    face.setPixelSize(12);
-    setFont(face);
     setStyleSheet("QTabBar QToolButton {background:black; color:white; border:none;}");
+    setFont(tabFont());
 }
 
 void DocumentBar::append(const QString &path) {
@@ -51,7 +55,7 @@ void DocumentBar::append(const QString &path) {
 }
 
 QSize DocumentBar::tabSizeHint(int index) const {
-    return {qBound(140, fontMetrics().horizontalAdvance(tabText(index)) + 72, 280), barHeight};
+    return {qBound(140, QFontMetrics(tabFont()).horizontalAdvance(tabText(index)) + 72, 280), barHeight};
 }
 
 QSize DocumentBar::minimumTabSizeHint(int) const {
@@ -75,7 +79,7 @@ void DocumentBar::paintEvent(QPaintEvent *) {
             p.fillRect(box.right(), 8, 1, barHeight - 16, QColor("#393939"));
         }
         const auto number = QString::number(i + 1);
-        auto face = font();
+        auto face = tabFont();
         face.setPixelSize(11);
         face.setWeight(QFont::DemiBold);
         p.setFont(face);
@@ -86,7 +90,7 @@ void DocumentBar::paintEvent(QPaintEvent *) {
         p.drawRoundedRect(badge, 4, 4);
         p.setPen(Qt::white);
         p.drawText(badge, Qt::AlignCenter, number);
-        p.setFont(font());
+        p.setFont(tabFont());
         p.setPen(active ? Qt::white : QColor("#c7c7c7"));
         auto title = box.adjusted(width + 15, 0, -30, 0);
         p.drawText(title, Qt::AlignVCenter | Qt::AlignLeft,
@@ -112,7 +116,8 @@ void Window::setupTabs() {
     connect(&tabBar, &QTabBar::currentChanged, this, &Window::switchTab);
     connect(&tabBar, &QTabBar::tabBarClicked, this, [this](int i) {
         // Clicking the selected tab also dismisses the library or an overlay.
-        if (i == tabBar.currentIndex() && (mode != Reading || !dictionary.isHidden())) switchTab(i);
+        if (i == tabBar.currentIndex() && (mode != Reading || !dictionary.isHidden() || !commands.isHidden()))
+            switchTab(i);
     });
     connect(&tabBar, &QTabBar::tabCloseRequested, this, &Window::closeTab);
     for (int i = 0; i < 9; ++i) {
@@ -163,6 +168,7 @@ void Window::arrangeTabs() {
 }
 
 void Window::newTab() {
+    commands.dismiss();
     closeDictionary();
     resetHints();
     tab->r.prefix = tab->r.count = 0;
@@ -174,6 +180,7 @@ void Window::newTab() {
 }
 
 void Window::activate(const TabPtr &next) {
+    commands.dismiss();
     closeDictionary();
     resetHints();
     dragging = false;

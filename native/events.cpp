@@ -84,6 +84,7 @@ bool Window::eventFilter(QObject *obj, QEvent *event) {
     return QWidget::eventFilter(obj, event);
 }
 void Window::keyPressEvent(QKeyEvent *e) {
+    if (!commands.isHidden()) return;
     if (!dictionary.isHidden()) {
         if (e->key() == Qt::Key_Escape || e->key() == Qt::Key_D) closeDictionary();
         return;

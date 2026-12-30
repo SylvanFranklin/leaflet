@@ -38,7 +38,7 @@ Window::Window()
     }
 #endif
     setWindowTitle("Leaflet");
-    setWindowIcon(QIcon(logo));
+    setWindowIcon(QIcon(":/assets/leaflet.png"));
     setFont(readerFont());
     styleInterface();
     setMinimumSize(490, 360);
@@ -62,10 +62,11 @@ Window::Window()
         openFile();
     });
     setupTabs();
+    commands.run = [this](const QString &key) { runPaletteCommand(key); };
     shortcut(QKeySequence::Quit, [this] { close(); });
 #ifdef Q_OS_MACOS
     shortcut(QKeySequence::Find, [this] {
-        if (mode == Reading && dictionary.isHidden()) action("/");
+        if (mode == Reading && dictionary.isHidden() && commands.isHidden()) action("/");
     });
     shortcut(QKeySequence::Preferences, [this] { action(":config"); });
     shortcut(QKeySequence("Ctrl+M"), [this] { showMinimized(); });
@@ -207,7 +208,7 @@ void Window::load(bool automatic) {
         for (const auto &item : std::as_const(tabs))
             configure(*item);
         prefs = s;
-        arrangeTabs();
+        arrange();
         images.setMaxCost(prefs.cache * 1024);
         lights();
     }
@@ -292,6 +293,7 @@ void Window::openNext() {
 }
 
 void Window::open(QString file, QString secret, bool showOutline) {
+    commands.dismiss();
     if (opening || mode == Password) {
         openQueue.enqueue({file, showOutline});
         return;
@@ -488,6 +490,7 @@ void Window::styleInterface() {
     edit.setColor(QPalette::Base, Qt::transparent);
     input.setPalette(edit);
     dictionary.word.setPalette(edit);
+    commands.field.setPalette(edit);
     dictionary.result.setPalette(pal);
     const auto style =
         "QPushButton {color:white; border:1px solid #484848; background:black; border-radius:5px;}"
@@ -498,22 +501,22 @@ void Window::styleInterface() {
 }
 void Window::arrange() {
     arrangeTabs();
+    if (!commands.isHidden()) commands.setGeometry(viewport());
     for (auto button : {&onlyPapers, &onlyTypst, &onlyOutline})
         button->setVisible(mode == Library);
     if (mode == Library) {
-        const bool narrow = width() < 620;
+        const auto box = librarySearchBox();
+        const bool narrow = box.width() < 596;
         const int w = narrow ? 56 : 68;
-        int right = width() - pickerInset - 11;
+        int right = box.right() - 10;
         for (auto button : {&onlyOutline, &onlyTypst, &onlyPapers}) {
             const int length = button == &onlyOutline ? w + 14 : w;
-            button->setGeometry(right - length, pickerSearch + 7, length, 26);
+            button->setGeometry(right - length, box.y() + 7, length, 26);
             right -= length + (narrow ? 4 : 6);
         }
-        input.setGeometry(pickerInset + 36, pickerSearch + 1, onlyPapers.x() - pickerInset - 44,
-                          pickerSearchHeight - 2);
+        input.setGeometry(box.x() + 36, box.y() + 1, onlyPapers.x() - box.x() - 44, box.height() - 2);
     } else if (navigator()) {
-        const auto box = navigatorBox();
-        input.setGeometry(box.x() + 46, box.y() + 3, box.width() - 62, navigatorHeader - 9);
+        input.setGeometry(Navigator::field(navigatorBox()));
     } else if (prompting())
         input.setGeometry(promptBox().adjusted(34, 3, -16, -3));
     if (mode != Reading) {

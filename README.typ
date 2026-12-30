@@ -25,9 +25,10 @@ any tab directly, for example `12gt`. Set `window.show_single_tab = true`
 to keep the tab strip visible while reading a single document.
 
 == Commands and reference papers
-Press `⌘K` (`Ctrl-K` on Linux) in the library or reader. Type fragments of
-a command, select with arrows or `Ctrl-N` and `Ctrl-P`, then press Return.
-Escape dismisses the palette. Commands that require a document are dimmed until one is open.
+Press `⌘K` (`Ctrl-K` on Linux) in the library or reader. Type fragments of a command,
+select with arrows or `Ctrl-N` and `Ctrl-P`, then press Return. Escape or the
+same shortcut dismisses the palette and preserves the search underneath.
+Commands that require a document are dimmed until one is open.
 
 Select a citation or point to a PDF link, then press `⌘⇧D` or choose
 *Download reference paper* in the palette. Check the suggested text and
@@ -153,7 +154,8 @@ link labels, TOML preferences and fuzzy scores. The Qt C++ host manages native
 events, workers, drawing, storage, MuPDF and DjVuLibre. The Objective-C++ adapter handles
 Apple file enumeration, dictionary access and window controls.
 See `bench/engines.typ` for the engine comparison. Build target `viewer-bench`
-and pass a document to measure the reader. Enable `-DCOMPARE=ON` with Qt PDF
+and pass one document to measure the reader or two to include tab switching.
+Enable `-DCOMPARE=ON` with Qt PDF
 installed for `leaflet-bench FILE PAGE`.
 Review #link("https://mupdf.com/releases")[MuPDF licensing] and the bundled
 dependencies before distributing binaries. Local macOS builds are not notarized.

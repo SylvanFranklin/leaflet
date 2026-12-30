@@ -5,12 +5,12 @@
 // state directory. Timings end when an image is ready, before presentation.
 class ViewerBenchmark {
   public:
-    static int run(QString file) {
+    static int run(QString file, QString other) {
         QElapsedTimer timer;
         auto wait = [&](Window &window, int page) {
-            while (window.framePage != page && timer.elapsed() < 15000)
+            while ((window.opening || window.framePage != page) && timer.elapsed() < 15000)
                 QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 5);
-            if (window.framePage != page) qFatal("No raster received for page %d", page);
+            if (window.opening || window.framePage != page) qFatal("No raster received for page %d", page);
             return timer.nsecsElapsed() / 1e6;
         };
         Window w;
@@ -32,6 +32,22 @@ class ViewerBenchmark {
         std::sort(measurements.begin(), measurements.end());
         printf("Cached switch median %.3f ms, p95 %.3f ms, raster cache %.1f MiB\n", measurements[49],
                measurements[94], w.images.totalCost() / 1024.);
+        if (!other.isEmpty()) {
+            timer.restart();
+            w.open(other);
+            wait(w, 1);
+            if (w.tabs.size() != 2) qFatal("Expected two distinct documents");
+            measurements.clear();
+            for (int i = 0; i < 102; ++i) {
+                timer.restart();
+                w.switchTab(i % 2);
+                const double ms = wait(w, int(w.tab->r.page));
+                if (i >= 2) measurements << ms;
+            }
+            std::sort(measurements.begin(), measurements.end());
+            printf("Tab switch to raster ready median %.3f ms, p95 %.3f ms\n", measurements[49],
+                   measurements[94]);
+        }
         QByteArray catalog;
         for (int i = 0; i < 10000; i++) {
             catalog += "research paper " + QByteArray::number(i) + " on reading";
@@ -46,7 +62,7 @@ class ViewerBenchmark {
 };
 int main(int argc, char **argv) {
     QTemporaryDir tmp;
-    if (!tmp.isValid() || argc != 2) return 1;
+    if (!tmp.isValid() || argc < 2 || argc > 3) return 1;
     qputenv("XDG_CONFIG_HOME", tmp.path().toUtf8());
     QDir().mkpath(tmp.path() + "/leaflet");
     QFile prefs(tmp.path() + "/leaflet/config.toml");
@@ -56,5 +72,5 @@ int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QStandardPaths::setTestModeEnabled(true);
     app.setApplicationName("LeafletBench-" + QFileInfo(tmp.path()).fileName());
-    return ViewerBenchmark::run(app.arguments()[1]);
+    return ViewerBenchmark::run(app.arguments()[1], app.arguments().value(2));
 }

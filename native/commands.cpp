@@ -1,24 +1,42 @@
 #include "window.h"
 #include <cmath>
 
+QRect Window::librarySearchBox() const {
+    int top = viewport().top() + 8;
+#ifdef Q_OS_MACOS
+    if (!showBar() && prefs.lights && !isFullScreen()) top += 22;
+#endif
+    return {pickerInset, top, width() - 2 * pickerInset, 40};
+}
+
+int Navigator::capacity(const QRect &area, int limit) {
+    return qBound(1, (area.height() - 64 - header - inset) / row, limit);
+}
+
+QRect Navigator::box(const QRect &area, int count, int rows, int maxWidth) {
+    const int w = qMin(maxWidth, area.width() - 64);
+    // Keep the search field still when filtering shrinks the panel.
+    const int full = header + inset + rows * row;
+    const int height = header + inset + qBound(1, count, rows) * row;
+    return {area.left() + (area.width() - w) / 2, area.top() + (area.height() - full) / 3, w, height};
+}
+
+QRect Navigator::field(const QRect &box) {
+    return {box.x() + 46, box.y() + 3, box.width() - 62, header - 9};
+}
+
 int Window::capacity() const {
-    if (navigator())
-        return qBound(1, (viewport().height() - 64 - navigatorHeader - navigatorInset) / navigatorRow, 9);
-    return qMax(1, (height() - pickerTop - pickerFooter) / pickerRow);
+    if (navigator()) return Navigator::capacity(viewport(), 9);
+    const int reserved = prompting() ? promptHeight : 4;
+    return qMax(1, (height() - pickerTop() - reserved) / pickerRow);
 }
 
 QRect Window::navigatorBox() const {
-    const int w = qMin(640, width() - 64);
-    const int fixed = navigatorHeader + navigatorInset;
-    // Anchor the search field while the list shortens with each keystroke.
-    const int full = fixed + capacity() * navigatorRow;
-    const int count = qBound(1, int(matches.size()), capacity());
-    return {(width() - w) / 2, viewport().top() + (viewport().height() - full) / 3, w,
-            fixed + count * navigatorRow};
+    return Navigator::box(viewport(), matches.size(), capacity(), 640);
 }
 
 QRect Window::promptBox() const {
-    if (libraryVisible()) return {0, height() - pickerFooter, width(), pickerFooter};
+    if (libraryVisible()) return {0, height() - promptHeight, width(), promptHeight};
     const int w = qMin(600, width() - 48);
     return {(width() - w) / 2, height() - 62, w, 44};
 }
@@ -26,8 +44,8 @@ QRect Window::promptBox() const {
 int Window::indexAt(QPoint point) const {
     auto box = navigator() ? navigatorBox() : rect();
     if (!box.contains(point)) return -1;
-    const int y = point.y() - box.y() - (navigator() ? navigatorHeader : pickerTop);
-    const int row = navigator() ? navigatorRow : pickerRow;
+    const int y = point.y() - box.y() - (navigator() ? Navigator::header : pickerTop());
+    const int row = navigator() ? Navigator::row : pickerRow;
     if (y < 0 || y >= row * capacity()) return -1;
     const int index = first + y / row;
     return index < matches.size() ? index : -1;
@@ -115,7 +133,7 @@ void Window::list(Mode target) {
                              : target == Contents ? "Find a chapter…"
                                                   : "Find a mark…");
     input.show();
-    if (dictionary.isHidden()) input.setFocus();
+    if (dictionary.isHidden() && commands.isHidden()) input.setFocus();
     if (target == Library) setWindowTitle("Leaflet");
     filter();
 }
@@ -253,7 +271,7 @@ void Window::action(QString key) {
     } else if (op == "lights") {
         prefs.lights = !prefs.lights;
         lights();
-        arrangeTabs();
+        arrange();
     } else if (op == "reload" || op == "rescan") {
         load();
         render();

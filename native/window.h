@@ -35,11 +35,48 @@ class DictionaryPanel : public QWidget {
     void paintEvent(QPaintEvent *) override;
 };
 
+// Shared layout and painting for commands, chapters and marks.
+namespace Navigator {
+constexpr int header = 52, row = 36, inset = 7;
+int capacity(const QRect &area, int limit);
+QRect box(const QRect &area, int count, int rows, int maxWidth);
+QRect field(const QRect &box);
+void drawPanel(QPainter &p, const QRect &box, const QPalette &colors, const QString &emptyText);
+void drawRow(QPainter &p, const QRect &area, bool selected, QColor foreground, const QString &name,
+             const QString &detail, int depth = 0);
+} // namespace Navigator
+
+class CommandPanel final : public QWidget {
+  public:
+    explicit CommandPanel(QWidget *parent);
+    QLineEdit field{this};
+    QListWidget results{this};
+    QRect box;
+    std::function<void(const QString &)> run;
+    void present(bool hasDocument);
+    void dismiss();
+
+  protected:
+    bool eventFilter(QObject *, QEvent *) override;
+    void resizeEvent(QResizeEvent *) override { arrange(); }
+    void paintEvent(QPaintEvent *) override;
+    void mousePressEvent(QMouseEvent *) override;
+    void wheelEvent(QWheelEvent *) override;
+
+  private:
+    QPointer<QWidget> previousFocus;
+    QByteArray names;
+    bool hasDocument = false;
+    void arrange();
+    void filter();
+    void moveSelection(int step);
+    void accept();
+};
+
 class Window : public QWidget {
-    static constexpr int pickerInset = 12, pickerSearch = 50, pickerSearchHeight = 40;
-    static constexpr int pickerTop = pickerSearch + pickerSearchHeight + 28, pickerRow = 34,
-                         pickerFooter = 36;
-    static constexpr int navigatorHeader = 52, navigatorRow = 36, navigatorInset = 7;
+    static constexpr int pickerInset = 12, pickerRow = 34, promptHeight = 36;
+    QRect librarySearchBox() const;
+    int pickerTop() const { return librarySearchBox().bottom() + 7; }
     enum Mode { Library, Contents, Marks, Reading, Search, Password };
     Mode mode = Library, origin = Library;
     QString configDir, pendingPath;
@@ -54,10 +91,10 @@ class Window : public QWidget {
     QLineEdit input{this};
     QPushButton onlyPapers{"#paper", this}, onlyTypst{"#typst", this}, onlyOutline{"#outline", this};
     DictionaryPanel dictionary{this};
+    CommandPanel commands{this};
     std::atomic_uint lookupID = 0;
     int filterTags = 0;
     bool tagging = false;
-    QPixmap logo{":/assets/leaflet.png"};
     QVector<Book> books;
     QVector<Chapter> rows;
     QByteArray catalog;

@@ -19,43 +19,36 @@ static QString parentFolder(const QString &path) {
     return parent;
 }
 
+static void panel(QPainter &p, QRect box, const QPalette &palette) {
+    p.save();
+    p.setPen(Qt::NoPen);
+    for (int i = 12; i > 0; i -= 2) {
+        p.setBrush(QColor(0, 0, 0, 5 + (12 - i) * 2));
+        p.drawRoundedRect(box.adjusted(-i, -i + 4, i, i + 4), 12 + i, 12 + i);
+    }
+    auto border = palette.windowText().color();
+    border.setAlpha(85);
+    p.setPen(QPen(border, 1));
+    p.setBrush(palette.window());
+    p.drawRoundedRect(box, 12, 12);
+    p.restore();
+}
+
 void Window::drawPicker(QPainter &p) {
     const auto fg = palette().windowText().color();
     const QColor rule("#414141"), muted("#c4c4c4");
     const int x = pickerInset, w = width() - 2 * x;
     p.fillRect(rect(), palette().window());
-    if (!showBar()) {
-        int brand = x;
-#ifdef Q_OS_MACOS
-        if (prefs.lights) brand += 74;
-#endif
-        p.drawPixmap(QRect(brand - 3, 7, 36, 36), logo);
-        type(p, 20, fg, QFont::DemiBold);
-        label(p, {brand + 40, 0, 140, pickerSearch}, "Leaflet");
-        type(p, 12, fg);
-        label(p, {x + w - 220, 0, 214, pickerSearch},
-              scanning            ? "Updating library…"
-              : tagging           ? "Reading tags…"
-              : books.size() == 1 ? "1 document"
-                                  : QString("%1 documents").arg(books.size()),
-              Qt::AlignRight);
-    }
+    const auto search = librarySearchBox();
     p.setPen(QPen(rule, 1));
     p.setBrush(palette().base());
-    p.drawRoundedRect(QRectF(x, pickerSearch, w, pickerSearchHeight), 8, 8);
+    p.drawRoundedRect(search, 8, 8);
     p.setPen(QPen(fg, 1.6, Qt::SolidLine, Qt::RoundCap));
     p.setBrush(Qt::NoBrush);
-    const int center = pickerSearch + pickerSearchHeight / 2;
-    p.drawEllipse(QPointF(x + 17, center - 2), 5.5, 5.5);
-    p.drawLine(x + 21, center + 2, x + 26, center + 7);
-    type(p, 11, fg, QFont::DemiBold);
-    label(p, {x + 10, pickerTop - 28, w - 130, 28},
-          input.text().isEmpty() || prompting() ? "RECENTLY MODIFIED"
-          : matches.size() == 1                 ? "1 MATCH"
-                                                : QString("%1 MATCHES").arg(matches.size()));
-    if (!matches.isEmpty())
-        label(p, {x + w - 122, pickerTop - 28, 112, 28},
-              QString("%1 / %2").arg(selected + 1).arg(matches.size()), Qt::AlignRight);
+    const int center = search.y() + search.height() / 2;
+    p.drawEllipse(QPointF(search.x() + 17, center - 2), 5.5, 5.5);
+    p.drawLine(search.x() + 21, center + 2, search.x() + 26, center + 7);
+    const int top = pickerTop();
 
     // One line per document. Give up the size and folder columns before truncating names.
     const int sizeWidth = w >= 620 ? 94 : 0;
@@ -68,7 +61,7 @@ void Window::drawPicker(QPainter &p) {
     type(p, 11, fg, QFont::Medium);
     const auto small = p.fontMetrics();
     for (int i = first; i < qMin(int(matches.size()), first + capacity()); ++i) {
-        const int y = pickerTop + (i - first) * pickerRow;
+        const int y = top + (i - first) * pickerRow;
         const bool active = i == selected;
         const auto &book = books[matches[i]];
         if (active) {
@@ -118,7 +111,7 @@ void Window::drawPicker(QPainter &p) {
     }
     if (matches.isEmpty()) {
         type(p, 15, fg);
-        label(p, {x, pickerTop, w, height() - pickerTop - pickerFooter},
+        label(p, {x, top, w, height() - top},
               scanning                ? "Looking for documents…"
               : tagging && filterTags ? "Reading tags…"
               : !books.isEmpty()      ? "No matches"
@@ -126,48 +119,20 @@ void Window::drawPicker(QPainter &p) {
               Qt::AlignHCenter);
     }
     if (prompting()) return;
-    const int foot = height() - pickerFooter;
-    p.setPen(rule);
-    p.drawLine(x, foot, x + w, foot);
-    type(p, 12, fg);
-    auto status = opening ? "Opening " + QFileInfo(pendingPath).fileName() + "…" : message;
-    if (status.isEmpty()) {
-        const bool outline = selected < matches.size() && books[matches[selected]].details.chapters;
-        status = outline ? "↵ Open    Ctrl+T Chapters    ? Help" : "↵ Open    ? Help";
-        if (folderWidth)
-            status = "↑ ↓ Move    " + status + "    " +
-                     QKeySequence("Ctrl+K").toString(QKeySequence::NativeText) + " Commands";
-        else if (selected < matches.size()) {
-            int start = x + p.fontMetrics().horizontalAdvance(status) + 22;
-            label(p, {start, foot, right - start, pickerFooter}, parentFolder(books[matches[selected]].path),
-                  Qt::AlignRight, Qt::ElideLeft);
-        }
-    }
-    label(p, {x + 6, foot, w - 12, pickerFooter}, status);
-}
-
-static void panel(QPainter &p, QRect box, const QPalette &palette) {
-    p.save();
-    p.setPen(Qt::NoPen);
-    for (int i = 12; i > 0; i -= 2) {
-        p.setBrush(QColor(0, 0, 0, 5 + (12 - i) * 2));
-        p.drawRoundedRect(box.adjusted(-i, -i + 4, i, i + 4), 12 + i, 12 + i);
-    }
-    auto border = palette.windowText().color();
-    border.setAlpha(85);
-    p.setPen(QPen(border, 1));
-    p.setBrush(palette.window());
-    p.drawRoundedRect(box, 12, 12);
-    p.restore();
-}
-
-void Window::drawNavigator(QPainter &p) {
-    const QRect box = navigatorBox();
-    const auto fg = palette().windowText().color();
+    const auto status = opening ? "Opening " + QFileInfo(pendingPath).fileName() + "…" : message;
+    if (status.isEmpty()) return;
+    type(p, 13, fg);
+    const int span = qMin(w, p.fontMetrics().horizontalAdvance(status) + 28);
+    const QRect box((width() - span) / 2, height() - 52, span, 36);
     panel(p, box, palette());
+    label(p, box.adjusted(12, 0, -12, 0), status, Qt::AlignHCenter, Qt::ElideMiddle);
+}
+
+void Navigator::drawPanel(QPainter &p, const QRect &box, const QPalette &colors, const QString &emptyText) {
+    const auto fg = colors.windowText().color();
+    panel(p, box, colors);
     p.save();
     p.translate(box.topLeft());
-    const int w = box.width();
     p.setPen(QPen(fg, 1.5, Qt::SolidLine, Qt::RoundCap));
     for (int y : {18, 24, 30}) {
         p.drawPoint(18, y);
@@ -176,30 +141,49 @@ void Window::drawNavigator(QPainter &p) {
     auto divider = fg;
     divider.setAlpha(56);
     p.setPen(divider);
-    p.drawLine(1, navigatorHeader - 5, w - 1, navigatorHeader - 5);
-    if (matches.isEmpty()) {
+    p.drawLine(1, header - 5, box.width() - 1, header - 5);
+    if (!emptyText.isEmpty()) {
         type(p, 14, fg);
-        label(p, {18, navigatorHeader, w - 36, navigatorRow},
-              mode == Contents && !tab->chaptersReady ? "Loading chapters…"
-              : !input.text().isEmpty()               ? "No matches"
-              : mode == Contents                      ? "This document has no outline"
-                                                      : "No saved marks");
-    }
-    for (int i = first; i < qMin(int(matches.size()), first + capacity()); ++i) {
-        const auto &row = rows[matches[i]];
-        const int y = navigatorHeader + (i - first) * navigatorRow;
-        if (i == selected) {
-            p.setPen(Qt::NoPen);
-            p.setBrush(QColor("#680d2a"));
-            p.drawRoundedRect(navigatorInset, y, w - 2 * navigatorInset, navigatorRow, 6, 6);
-        }
-        const int x = 18 + qMin(row.depth, 5) * 15;
-        type(p, 14, fg, row.depth == 0 ? QFont::DemiBold : QFont::Normal);
-        label(p, {x, y, w - x - 94, navigatorRow}, row.title);
-        type(p, 13, fg);
-        label(p, {w - 88, y, 68, navigatorRow}, QString::number(row.page), Qt::AlignRight);
+        label(p, {18, header, box.width() - 36, row}, emptyText);
     }
     p.restore();
+}
+
+void Navigator::drawRow(QPainter &p, const QRect &area, bool selected, QColor fg, const QString &name,
+                        const QString &detail, int depth) {
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    if (selected) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor("#680d2a"));
+        p.drawRoundedRect(area, 6, 6);
+    }
+    const auto content = area.adjusted(11 + qMin(depth, 5) * 15, 0, -13, 0);
+    type(p, 13, fg);
+    const int tail = detail.isEmpty() ? 0 : p.fontMetrics().horizontalAdvance(detail) + 18;
+    label(p, content, detail, Qt::AlignRight);
+    type(p, 14, fg, depth == 0 ? QFont::DemiBold : QFont::Normal);
+    label(p, content.adjusted(0, 0, -tail, 0), name);
+    p.restore();
+}
+
+void Window::drawNavigator(QPainter &p) {
+    const QRect box = navigatorBox();
+    QString empty;
+    if (matches.isEmpty())
+        empty = mode == Contents && !tab->chaptersReady ? "Loading chapters…"
+                : !input.text().isEmpty()               ? "No matches"
+                : mode == Contents                      ? "This document has no outline"
+                                                        : "No saved marks";
+    Navigator::drawPanel(p, box, palette(), empty);
+    for (int i = first; i < qMin(int(matches.size()), first + capacity()); ++i) {
+        const auto &entry = rows[matches[i]];
+        const QRect area(box.x() + Navigator::inset,
+                         box.y() + Navigator::header + (i - first) * Navigator::row,
+                         box.width() - 2 * Navigator::inset, Navigator::row);
+        Navigator::drawRow(p, area, i == selected, palette().windowText().color(), entry.title,
+                           QString::number(entry.page), entry.depth);
+    }
 }
 
 void Window::drawPrompt(QPainter &p) {

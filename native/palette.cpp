@@ -1,25 +1,6 @@
 #include "window.h"
 
 namespace {
-class PaletteField final : public QLineEdit {
-  public:
-    using QLineEdit::QLineEdit;
-    std::function<void(int)> moveSelection;
-
-  protected:
-    void keyPressEvent(QKeyEvent *event) override {
-        const auto mods = event->modifiers();
-        const auto key = event->key();
-        // On macOS Qt maps physical Control to Meta and Command to Control.
-        const bool control = mods == Qt::ControlModifier || mods == Qt::MetaModifier;
-        if (control && (key == Qt::Key_N || key == Qt::Key_P)) {
-            moveSelection(key == Qt::Key_N ? 1 : -1);
-            return;
-        }
-        QLineEdit::keyPressEvent(event);
-    }
-};
-
 struct Entry {
     QString label, key;
     bool document = true;
@@ -79,88 +60,182 @@ const QVector<Entry> entries{
     {"Keyboard shortcuts and help", "?", false},
     {"Quit Leaflet", "q", false},
 };
+
+class CommandRow final : public QStyledItemDelegate {
+  public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
+        return {0, Navigator::row};
+    }
+
+    void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        auto group = index.flags() & Qt::ItemIsEnabled ? QPalette::Active : QPalette::Disabled;
+        Navigator::drawRow(*p, option.rect, option.state & QStyle::State_Selected,
+                           option.palette.color(group, QPalette::Text), index.data().toString(),
+                           index.data(Qt::UserRole + 1).toString());
+    }
+};
+
+QString binding(const QString &key) {
+    const auto native = [](const char *s) { return QKeySequence(s).toString(QKeySequence::NativeText); };
+    if (key == "download") return native("Ctrl+Shift+D");
+    if (key == "file") return native("Ctrl+O");
+    if (key == ":tabnew") return native("Ctrl+T");
+    if (key == ":tabclose") return native("Ctrl+W");
+    if (key == ":tabnext") return "gt";
+    if (key == ":tabprevious") return "gT";
+    if (key == ":dark") return "I";
+    if (key == "mark") return "m…";
+    if (key == "recall") return "'…";
+    if (key.startsWith("C-")) return "Ctrl-" + key.mid(2);
+    return key.size() <= 2 ? key : QString();
+}
 } // namespace
 
-void Window::commandPalette() {
-    if (opening || mode == Password) return;
-    auto dialog = new QDialog(this, Qt::Dialog | Qt::FramelessWindowHint);
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setObjectName("commands");
-    dialog->setWindowTitle("Leaflet commands");
-    dialog->setPalette(palette());
-    dialog->setFont(readerFont());
-    dialog->setStyleSheet("QDialog#commands { border: 1px solid #806470; }"
-                          "QLineEdit, QListWidget { border: none; }"
-                          "QListWidget::item { padding: 8px; border-radius: 5px; }"
-                          "QListWidget::item:selected { background: #a8143e; color: white; }");
-    auto layout = new QVBoxLayout(dialog);
-    auto field = new PaletteField(dialog);
-    field->setPlaceholderText("Search commands…");
-    field->setClearButtonEnabled(true);
-    field->setMinimumHeight(40);
-    field->setAttribute(Qt::WA_MacShowFocusRect, false);
-    auto list = new QListWidget(dialog);
-    list->setFocusPolicy(Qt::NoFocus);
-    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    auto status = new QLabel(dialog);
-    layout->addWidget(field);
-    layout->addWidget(list);
-    layout->addWidget(status);
-    QByteArray names;
+CommandPanel::CommandPanel(QWidget *parent) : QWidget(parent) {
+    hide();
+    setObjectName("commands");
+    setAccessibleName("Leaflet commands");
+    setAttribute(Qt::WA_NoMousePropagation);
+    setCursor(Qt::ArrowCursor);
+    auto face = readerFont();
+    face.setPixelSize(15);
+    field.setFont(face);
+    field.setFrame(false);
+    field.setAccessibleName("Search commands");
+    field.setPlaceholderText("Search commands…");
+    field.setAttribute(Qt::WA_MacShowFocusRect, false);
+    field.installEventFilter(this);
+    results.setAccessibleName("Commands");
+    results.setFrameShape(QFrame::NoFrame);
+    results.setFocusPolicy(Qt::NoFocus);
+    results.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    results.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    results.setVerticalScrollMode(QAbstractItemView::ScrollPerItem);
+    results.setUniformItemSizes(true);
+    results.setItemDelegate(new CommandRow(&results));
     for (const auto &entry : entries) {
         names += entry.label.toCaseFolded().toUtf8();
         names += '\0';
     }
-    auto filter = [this, names, list, status](QString text) {
-        list->clear();
-        for (int index : ranked(names, entries.size(), text)) {
-            const auto &entry = entries[index];
-            auto item = new QListWidgetItem(entry.label, list);
-            item->setData(Qt::UserRole, entry.key);
-            if (entry.document && tab->path.isEmpty()) {
-                item->setFlags(Qt::NoItemFlags);
-                item->setText(entry.label + "   ·   Open a document first");
-            } else if (list->currentRow() < 0)
-                list->setCurrentItem(item);
-        }
-        status->setText(list->count()
-                            ? QString(" %1    ↑ ↓ or Ctrl-N/P    ↵ Run    Esc Close").arg(list->count())
-                            : " No matching commands");
-    };
-    connect(field, &QLineEdit::textChanged, dialog, filter);
-    filter("");
-    auto move = [list](int step) {
-        if (!list->count()) return;
-        int row = list->currentRow();
-        for (int i = 0; i < list->count(); ++i) {
-            row = (row + step + list->count()) % list->count();
-            if (list->item(row)->flags() & Qt::ItemIsEnabled) {
-                list->setCurrentRow(row);
-                return;
-            }
-        }
-    };
-    field->moveSelection = move;
-    for (auto key : {"Up", "Down"}) {
-        auto binding = new QShortcut(QKeySequence(key), dialog);
-        connect(binding, &QShortcut::activated, dialog, [move, key] { move(QString(key) == "Up" ? -1 : 1); });
+    connect(&field, &QLineEdit::textChanged, this, &CommandPanel::filter);
+    connect(&results, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+        if (item == results.currentItem()) accept();
+    });
+}
+
+void CommandPanel::present(bool available) {
+    previousFocus = parentWidget()->focusWidget();
+    hasDocument = available;
+    {
+        QSignalBlocker block(field);
+        field.clear();
     }
-    auto run = [this, dialog, list] {
-        auto item = list->currentItem();
-        if (!item || !(item->flags() & Qt::ItemIsEnabled)) return;
-        QString key = item->data(Qt::UserRole).toString();
-        dialog->accept();
-        runPaletteCommand(key);
-    };
-    connect(field, &QLineEdit::returnPressed, dialog, run);
-    connect(list, &QListWidget::itemClicked, dialog, run);
-    connect(new QShortcut(QKeySequence("Ctrl+K"), dialog), &QShortcut::activated, dialog, &QDialog::reject);
-    dialog->resize(qMin(width() - 36, 560), qMin(height() - 36, 468));
-    dialog->move(mapToGlobal(rect().center()) - dialog->rect().center());
-    // AppKit restores the standard window buttons when a sheet closes.
-    connect(dialog, &QDialog::finished, this, &Window::lights);
-    dialog->open();
-    field->setFocus();
+    filter();
+    raise();
+    show();
+    field.setFocus();
+}
+
+void CommandPanel::dismiss() {
+    if (isHidden()) return;
+    hide();
+    if (previousFocus && previousFocus->isVisible()) previousFocus->setFocus();
+    previousFocus.clear();
+}
+
+void CommandPanel::filter() {
+    results.clear();
+    for (int index : ranked(names, entries.size(), field.text())) {
+        const auto &entry = entries[index];
+        auto item = new QListWidgetItem(entry.label, &results);
+        item->setData(Qt::UserRole, entry.key);
+        item->setData(Qt::UserRole + 1, binding(entry.key));
+        if (entry.document && !hasDocument) {
+            item->setFlags(Qt::NoItemFlags);
+            item->setToolTip("Open a document first");
+        } else if (results.currentRow() < 0)
+            results.setCurrentItem(item);
+    }
+    arrange();
+    results.scrollToTop();
+}
+
+void CommandPanel::arrange() {
+    box = Navigator::box(rect(), results.count(), Navigator::capacity(rect(), 13), 720);
+    field.setGeometry(Navigator::field(box));
+    results.setGeometry(
+        box.adjusted(Navigator::inset, Navigator::header, -Navigator::inset, -Navigator::inset));
+    results.setVisible(results.count() > 0);
+    if (results.currentItem()) results.scrollToItem(results.currentItem());
+    update();
+}
+
+void CommandPanel::paintEvent(QPaintEvent *) {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    Navigator::drawPanel(p, box, palette(), results.count() ? QString() : "No matching commands");
+}
+
+void CommandPanel::moveSelection(int step) {
+    int row = results.currentRow();
+    for (int i = 0; i < results.count(); ++i) {
+        row = (row + step + results.count()) % results.count();
+        if (results.item(row)->flags() & Qt::ItemIsEnabled) {
+            results.setCurrentRow(row);
+            return;
+        }
+    }
+}
+
+void CommandPanel::accept() {
+    auto item = results.currentItem();
+    if (!item || !(item->flags() & Qt::ItemIsEnabled)) return;
+    const auto key = item->data(Qt::UserRole).toString();
+    dismiss();
+    run(key);
+}
+
+bool CommandPanel::eventFilter(QObject *obj, QEvent *event) {
+    if (obj != &field || event->type() != QEvent::KeyPress) return QWidget::eventFilter(obj, event);
+    auto k = static_cast<QKeyEvent *>(event);
+    const auto key = k->key();
+    const bool ctrl = k->modifiers() == Qt::ControlModifier || k->modifiers() == Qt::MetaModifier;
+    if (key == Qt::Key_Escape || (ctrl && key == Qt::Key_BracketLeft))
+        dismiss();
+    else if (key == Qt::Key_Down || key == Qt::Key_Tab || (ctrl && key == Qt::Key_N))
+        moveSelection(1);
+    else if (key == Qt::Key_Up || key == Qt::Key_Backtab || (ctrl && key == Qt::Key_P))
+        moveSelection(-1);
+    else if (key == Qt::Key_PageUp || key == Qt::Key_PageDown) {
+        const int step = key == Qt::Key_PageDown ? 1 : -1;
+        for (int i = 0; i < results.height() / Navigator::row; ++i)
+            moveSelection(step);
+    } else if (key == Qt::Key_Enter || key == Qt::Key_Return)
+        accept();
+    else
+        return QWidget::eventFilter(obj, event);
+    return true;
+}
+
+void CommandPanel::mousePressEvent(QMouseEvent *event) {
+    if (!box.contains(event->pos()))
+        dismiss();
+    else
+        field.setFocus();
+}
+
+void CommandPanel::wheelEvent(QWheelEvent *event) {
+    event->accept();
+}
+
+void Window::commandPalette() {
+    if (opening || mode == Password) return;
+    if (!commands.isHidden()) return commands.dismiss();
+    dragging = false;
+    commands.setGeometry(viewport());
+    commands.present(!tab->path.isEmpty());
 }
 
 void Window::runPaletteCommand(const QString &key) {

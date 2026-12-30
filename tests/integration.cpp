@@ -21,14 +21,14 @@ static void put(QString path, QByteArray text) {
     CHECK(f.open(QIODevice::WriteOnly));
     CHECK(f.write(text) == text.size());
 }
-static void makePdf(QString path) {
+static void makePdf(QString path, QString title = "A field guide to trees") {
     QPdfWriter out(path);
     out.setResolution(72);
     QPainter p(&out);
     p.setFont(QFont("Arial", 18));
     for (int i = 1; i <= 5; i++) {
         if (i > 1) CHECK(out.newPage());
-        p.drawText(65, 90, QString("A field guide to trees · %1").arg(i));
+        p.drawText(65, 90, title + QString(" · %1").arg(i));
         if (i == 1) {
             p.save();
             p.setFont(QFont("Times New Roman", 14));
@@ -293,6 +293,36 @@ class Smoke {
         QTest::keyClicks(&w, "ggs");
         WAIT(w.framePage == 1);
         w.grab().save("document-tabs.png");
+        const auto original = w.grab().toImage();
+        const auto frameID = w.frame.cacheKey();
+        QTest::keyClick(&w, Qt::Key_K, Qt::ControlModifier);
+        auto &panel = w.commands;
+        CHECK(panel.isVisible() && w.focusWidget() == &panel.field &&
+              QFontInfo(panel.field.font()).fixedPitch());
+        CHECK(panel.box.width() == 720 && panel.box.height() == 527);
+        CHECK(panel.geometry() == w.viewport() && Navigator::field(panel.box) == panel.field.geometry());
+        CHECK(panel.results.sizeHintForRow(0) == Navigator::row && panel.results.currentRow() == 0);
+        w.grab().save("commands-reader.png");
+        auto open = panel.box;
+        QTest::keyClick(&panel.field, Qt::Key_PageDown);
+        CHECK(panel.results.currentRow() == 13 && w.tab->r.page == 1);
+        QTest::keyClick(&panel.field, Qt::Key_PageUp);
+        CHECK(panel.results.currentRow() == 0);
+        QTest::keyClicks(&panel.field, "nozzleZZZ");
+        CHECK(panel.results.count() == 0 && panel.box.y() == open.y() && panel.box.height() < open.height());
+        QTest::keyClick(&panel.field, Qt::Key_Return);
+        CHECK(panel.isVisible());
+        QTest::keyClick(&panel.field, Qt::Key_K, Qt::ControlModifier);
+        CHECK(panel.isHidden() && w.focusWidget() == &w && w.frame.cacheKey() == frameID);
+        CHECK(w.grab().toImage() == original);
+        w.commandPalette();
+        QTest::keyClicks(&panel.field, "next tab");
+        QTest::mouseClick(panel.results.viewport(), Qt::LeftButton, Qt::NoModifier,
+                          panel.results.visualItemRect(panel.results.currentItem()).center());
+        CHECK(panel.isHidden() && w.tab->path == b);
+        w.commandPalette();
+        QTest::keyClick(&panel.field, Qt::Key_1, Qt::ControlModifier);
+        CHECK(panel.isHidden() && w.tab->path == a);
         QTest::keyClicks(&w, "t");
         QTest::keyClick(&w.input, Qt::Key_3, Qt::ControlModifier);
         CHECK(w.mode == Window::Reading && w.tab->path == c && w.input.isHidden());
@@ -353,6 +383,59 @@ class Smoke {
         CHECK(w.tab->path == a && w.images.totalCost() <= w.images.maxCost());
         w.renderer.waitForDone();
         CHECK(w.engines.size() <= w.engines.maxCost());
+
+        // A prompt must not overwrite or discard the remainder of a batch.
+        const auto locked = dir + "/Private.pdf";
+        const auto other = dir + "/Other field guide.pdf";
+        lockedPdf(b, locked);
+        makePdf(other, "A field guide to birds");
+        w.open(locked);
+        w.open(other);
+        WAIT(w.mode == Window::Password);
+        CHECK(w.openQueue.size() == 1 && w.tabs.size() == 11);
+        QTest::keyClicks(&w.input, "wrong");
+        QTest::keyClick(&w.input, Qt::Key_Return);
+        WAIT(w.mode == Window::Password && !w.opening);
+        CHECK(w.input.text().isEmpty() && w.openQueue.size() == 1);
+        QTest::keyClicks(&w.input, "trees");
+        QTest::keyClick(&w.input, Qt::Key_Return);
+        WAIT(!w.opening && w.tab->path == other && w.framePage == 1);
+        CHECK(w.tabs.size() == 13 && w.tabs[11]->path == locked && w.openQueue.isEmpty());
+        CHECK(w.mode == Window::Reading && w.input.text().isEmpty());
+
+        // Equal page dimensions and page numbers must never alias in the
+        // shared cache, even when toggling back and forth without a paint.
+        auto birds = w.frame;
+        w.switchTab(0);
+        QTest::keyClicks(&w, "ggS");
+        WAIT(w.framePage == 1);
+        auto trees = w.frame;
+        CHECK(trees.size() == birds.size() && trees != birds);
+        for (int i = 0; i < 30; ++i) {
+            w.switchTab(12);
+            CHECK(w.frame.cacheKey() == birds.cacheKey());
+            w.switchTab(0);
+            CHECK(w.frame.cacheKey() == trees.cacheKey());
+        }
+        w.switchTab(11);
+        WAIT(w.framePage == 1 && w.tab->chaptersReady);
+        CHECK(w.tab->path == locked && w.tab->chapters.size() == 2);
+        w.closeTab(11);
+        w.open(locked);
+        w.open(b);
+        WAIT(w.mode == Window::Password);
+        QTest::keyClick(&w.input, Qt::Key_Escape);
+        WAIT(!w.opening && w.tab->path == b);
+        CHECK(w.tabs.size() == 13 && w.openQueue.isEmpty() && w.mode == Window::Reading);
+        // Reading with the single-tab preference also works on a narrow display.
+        while (w.tabs.size() > 1)
+            w.closeTab(0);
+        CHECK(!w.showBar());
+        put(root + "/leaflet/config.toml",
+            "[window]\nshow_single_tab=true\n[reader]\ntraffic_lights=false\n[library]\nraymarch=false");
+        w.load(true);
+        WAIT(w.tabBar.isVisible() && w.tab->r.height == w.height() - DocumentBar::barHeight);
+        CHECK(w.tabBar.count() == 1 && w.tabBar.currentIndex() == 0 && w.tab->path == b);
     }
     static void libraryTags(const QString &root) {
         const auto base = QDir(root).canonicalPath() + "/Shelf";
@@ -424,9 +507,9 @@ class Smoke {
         w.show();
         WAIT(!w.scanning && !w.tagging && w.matches.size() == 10);
         CHECK(w.onlyPapers.isVisible() && w.onlyTypst.isVisible() && w.onlyOutline.isVisible());
-        CHECK(w.indexAt({100, Window::pickerTop - 1}) == -1);
-        CHECK(w.indexAt({100, Window::pickerTop}) == 0);
-        CHECK(w.indexAt({100, Window::pickerTop + Window::pickerRow}) == 1);
+        CHECK(w.indexAt({100, w.pickerTop() - 1}) == -1);
+        CHECK(w.indexAt({100, w.pickerTop()}) == 0);
+        CHECK(w.indexAt({100, w.pickerTop() + Window::pickerRow}) == 1);
         CHECK(w.indexAt({100, w.height() - 2}) == -1);
         w.grab().save("library-tags.png");
         QTest::mouseClick(&w.onlyPapers, Qt::LeftButton);
@@ -602,7 +685,7 @@ class Smoke {
         QTest::keyClicks(&w, "t");
         CHECK(w.selected == 2);
         QTest::mouseClick(&w, Qt::LeftButton, Qt::NoModifier,
-                          w.navigatorBox().topLeft() + QPoint(20, Window::navigatorHeader + 10));
+                          w.navigatorBox().topLeft() + QPoint(20, Navigator::header + 10));
         WAIT(w.mode == Window::Reading && w.framePage == 1);
         QTest::keyClicks(&w, "I");
         WAIT(w.frameDark);
@@ -727,21 +810,39 @@ class Smoke {
             // Inspect both ends of the selected row on wide, high-DPI displays.
             auto ratio = dashboard.devicePixelRatio();
             for (int x : {Window::pickerInset + 4, w.width() - Window::pickerInset - 4})
-                CHECK(pixels.pixelColor(qRound(x * ratio),
-                                        qRound((Window::pickerTop + Window::pickerRow / 2) * ratio)) ==
-                      QColor("#680d2a"));
+                CHECK(pixels.pixelColor(qRound(x * ratio), qRound((w.pickerTop() + Window::pickerRow / 2) *
+                                                                  ratio)) == QColor("#680d2a"));
             dashboard.save("dashboard.png");
             w.resize(960, 760);
-            CHECK(w.capacity() >= 17);
+            CHECK(w.capacity() == 20 && w.pickerTop() == 54 && w.input.y() == 9);
             CHECK(w.input.width() > 600 && w.input.geometry().right() < w.onlyPapers.x());
             w.prefs.collections["notes"] = QFileInfo(base + "/sub").canonicalFilePath();
             w.input.setText("@notes dis");
             w.commandPalette();
-            auto palette = w.findChild<QDialog *>("commands");
-            CHECK(palette);
-            auto field = palette->findChild<QLineEdit *>();
-            auto commands = palette->findChild<QListWidget *>();
+            auto palette = &w.commands;
+            CHECK(palette->isVisible() && !palette->isWindow());
+            auto field = &palette->field;
+            auto commands = &palette->results;
             CHECK(commands->count() >= 40);
+            w.grab().save("commands-library.png");
+            field->setText("toggle dark pages");
+            CHECK(commands->currentItem() && commands->currentItem()->data(Qt::UserRole) == ":dark");
+            QTest::keyClick(field, Qt::Key_Return);
+            CHECK(palette->isHidden() && w.input.text() == "@notes dis" && !w.prefs.darkPages);
+            w.action(":set dark");
+            w.commandPalette();
+            field->setText("next chapter");
+            CHECK(commands->count() && !commands->currentItem());
+            QTest::keyClick(field, Qt::Key_Return);
+            CHECK(palette->isVisible() && w.mode == Window::Library);
+            w.resize(w.minimumSize());
+            field->clear();
+            CHECK(palette->rect().contains(palette->box) && palette->box.contains(commands->geometry()));
+            w.grab().save("commands-small.png");
+            QTest::mouseClick(palette, Qt::LeftButton, Qt::NoModifier, QPoint(10, 10));
+            CHECK(palette->isHidden() && w.focusWidget() == &w.input);
+            w.resize(960, 760);
+            w.commandPalette();
             field->setText("open");
             for (auto modifier : {Qt::MetaModifier, Qt::ControlModifier}) {
                 const int start = commands->currentRow();

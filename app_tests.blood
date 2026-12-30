@@ -20,10 +20,11 @@ test "fit width and scrolling across different page sizes" {
     let r = sample()
     assert key(mut r, "w") == "draw"
     layout(mut r, 300.0, 800.0)
-    assert r.paper_h == 1600
+    assert r.paper_w == 640 && r.paper_h == 1707
     assert key(mut r, "k") == "draw"
+    viewport(mut r, 480, 824)
     layout(mut r, 300.0, 600.0)
-    assert r.y == 376 && r.page == 1
+    assert r.y == 136 && r.page == 1
     assert key(mut r, "j") == "draw"
     assert r.page == 2 && r.y == 0
 }
@@ -50,4 +51,22 @@ test "boundaries and command line parsing" {
     assert key(mut r, ":zoom invalid") == "unknown"
     assert key(mut r, ":set dark") == "set dark"
     assert key(mut r, "D") == "define"
+}
+
+test "reading keys fit the current page and reserve f for link hints" {
+    let r = sample()
+    assert key(mut r, "s") == "draw"
+    layout(mut r, 600.0, 900.0)
+    assert r.paper_w == r.width && r.paper_h == 960
+    assert key(mut r, "j") == "draw"
+    assert key(mut r, "s") == "draw"
+    assert r.y == 40
+    assert key(mut r, "f") == "links"
+    assert r.fit_width == 1 && r.y == 40
+    viewport(mut r, 960, 824)
+    layout(mut r, 600.0, 900.0)
+    assert r.paper_w == 960 && r.y == 60
+    assert key(mut r, "S") == "draw"
+    layout(mut r, 600.0, 900.0)
+    assert r.paper_h == 800 && r.y == 0
 }

@@ -25,9 +25,22 @@ priv fn write_result(value: str, mut dst: [u8]) -> u64 {
     value.len()
 }
 
+// A width change in reading mode should leave the same text at the top.
+// The end-of-previous-page sentinel is resolved by layout once its size is known.
+@export("leaf_viewport")
+pub fn viewport(mut r: Reader, width: i64, height: i64) {
+    if r.fit_width == 1 && r.width > 0 && width != r.width {
+        r.x = (r.x * width + r.width / 2) / r.width
+        if r.y != 32000 { r.y = (r.y * width + r.width / 2) / r.width }
+    }
+    r.width = width
+    r.height = height
+}
+
 @export("leaf_layout")
 pub fn layout(mut r: Reader, w: f64, h: f64) {
-    let across = std.num.max(1, r.width - 40).to_f64() / w
+    let available = if r.fit_width == 1 { r.width } else { r.width - 40 }
+    let across = std.num.max(1, available).to_f64() / w
     let down = std.num.max(1, r.height - 24).to_f64() / h
     let fit = if r.fit_width == 1 { across } else { std.num.min(across, down) }
     let scale = std.num.min(fit * r.zoom.to_f64() / 100.0, 32000.0 / std.num.max(w, h))
@@ -84,7 +97,8 @@ priv fn command(mut r: Reader, input: str) -> str {
             r.fit_width = if s == "width" { 1 } else { 0 }
             r.zoom = 100
             r.x = 0
-            r.y = 0
+            // Keep the top visible line when fitting an already scrolled page.
+            r.y = if r.fit_width == 1 && r.paper_w > 0 { r.y * r.width / r.paper_w } else { 0 }
             "draw"
         }
         _ => "unknown"
@@ -138,13 +152,13 @@ priv fn key(mut r: Reader, k: str) -> str {
             "draw" }
         "+" | "=" => magnify(mut r, r.zoom + 10 * n)
         "-" => magnify(mut r, r.zoom - 10 * n)
-        "w" => command(mut r, "width")
-        "f" => command(mut r, "fit")
+        "s" | "w" => command(mut r, "width")
+        "S" => command(mut r, "fit")
         "F" => "fullscreen"
         "o" | "C-p" => "library"
         "d" => "dark"
         "D" => "define"
-        "s" => "links"
+        "f" => "links"
         "p" => "preview"
         "]" => "next_chapter"
         "[" => "previous_chapter"

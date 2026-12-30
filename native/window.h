@@ -7,6 +7,7 @@
 QFont readerFont();
 
 class Window : public QWidget {
+    static constexpr int pickerInset = 16;
     enum Mode { Library, Contents, Marks, Reading, Command, Search, Define, Password };
     Mode mode = Library, origin = Library;
     QString configDir, path, password, pendingPath, queuedFile;

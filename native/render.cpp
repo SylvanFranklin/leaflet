@@ -28,8 +28,7 @@ static QRect region(const leaflet_Raster &a) {
 
 void Window::render() {
     if (path.isEmpty() || opening || picker()) return;
-    r.width = width();
-    r.height = height() - 32;
+    leaf_viewport(&r, width(), height() - 32);
     auto page = int(r.page);
     auto id = generation.load();
     if (!pages.contains(page)) {

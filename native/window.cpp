@@ -330,7 +330,7 @@ void Window::theme() {
     update();
 }
 void Window::arrange() {
-    int inset = qMax(28, (width() - 780) / 2);
+    const int inset = pickerInset;
     input.setGeometry(picker() ? QRect(inset + 46, 104, width() - 2 * inset - 62, 46)
                                : QRect(34, height() - 32, width() - 52, 32));
     QFont f = font();
@@ -363,11 +363,12 @@ void Window::help() {
     line("Ctrl-d/u   Ctrl-f/b", "Half screen, full page");
     line("gg   G   42G   :42", "First, last, or numbered page");
     line("Ctrl-o/i", "Jump back or forward");
-    line("s   p   ↵", "Follow a link, preview it, jump from preview");
+    line("f   p   ↵", "Follow a link, preview it, jump from preview");
     line("[   ]", "Previous or next chapter");
     line("ma   'a", "Set or visit mark a");
     line("/   n N   Esc", "Search, next, previous, picker");
-    line("+ −   f w   zz", "Zoom, fit page or width, center");
+    line("s   S", "Fit page width or show the whole page");
+    line("+ −   zz", "Zoom in or out, center vertically");
     line("y   D", "Copy selection or look up word");
     line("d   F   :lights", "Dark mode, fullscreen, window buttons");
     line(":config   :reload", "Edit or reload preferences");

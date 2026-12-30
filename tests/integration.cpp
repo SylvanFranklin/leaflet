@@ -109,9 +109,18 @@ class Smoke {
             CHECK(w.palette().windowText().color() == Qt::white);
             CHECK(QFontInfo(w.font()).fixedPitch());
             CHECK(QFontInfo(w.input.font()).fixedPitch());
+            w.resize(1600, 800);
+            CHECK(w.input.width() == 1600 - 2 * Window::pickerInset - 62);
             auto dashboard = w.grab();
-            CHECK(dashboard.toImage().pixelColor(1, 1) == Qt::black);
+            auto pixels = dashboard.toImage();
+            CHECK(pixels.pixelColor(1, 1) == Qt::black);
+            // Inspect both ends of the selected row on wide, high-DPI displays.
+            auto ratio = dashboard.devicePixelRatio();
+            for (int x : {Window::pickerInset + 4, w.width() - Window::pickerInset - 4})
+                CHECK(pixels.pixelColor(qRound(x * ratio), qRound(215 * ratio)) == QColor("#680d2a"));
             dashboard.save("dashboard.png");
+            w.resize(960, 760);
+            CHECK(w.input.width() == 960 - 2 * Window::pickerInset - 62);
             w.prefs.collections["notes"] = QFileInfo(base + "/sub").canonicalFilePath();
             w.input.setText("@notes dis");
             CHECK(w.matches.size() == 1);
@@ -134,6 +143,18 @@ class Smoke {
             WAIT(w.framePage == 1 && !w.frame.isNull());
             CHECK(w.r.pages == 5 && w.r.step == 80);
             w.grab().save("reader.png");
+            QTest::keyClicks(&w, "s");
+            CHECK(w.r.fit_width == 1 && w.r.paper_w == w.width() && w.r.paper_h > w.r.height);
+            QTest::keyClicks(&w, "js");
+            CHECK(w.r.y == w.r.step);
+            w.resize(720, 760);
+            WAIT(w.r.paper_w == 720 && w.frameSize.width() == qRound(720 * w.devicePixelRatioF()));
+            CHECK(w.r.y == 60 && w.paper().left() == 0);
+            w.resize(960, 760);
+            WAIT(w.r.paper_w == 960 && w.frameSize.width() == qRound(960 * w.devicePixelRatioF()));
+            CHECK(w.r.y == w.r.step);
+            QTest::keyClicks(&w, "S");
+            CHECK(!w.r.fit_width && w.r.paper_h <= w.r.height);
             QTest::keyClicks(&w, "xmaG");
             CHECK(w.r.page == 5 && w.marks["a"] == 2);
             QTest::keyClicks(&w, "'a");
@@ -169,6 +190,16 @@ class Smoke {
             w.open(root + "/references.pdf");
             WAIT(w.framePage == 1 && !w.chapters.isEmpty());
             CHECK(w.pages[1].links.size() == 1 && w.chapters.first().page == 2);
+            QTest::keyClicks(&w, "sf");
+            CHECK(w.r.fit_width && w.hints.size() == 1);
+            QTest::keyClick(&w, Qt::Key_Escape);
+            CHECK(w.hints.isEmpty() && w.mode == Window::Reading);
+            QTest::keyClicks(&w, "f");
+            CHECK(w.hints.size() == 1 && !w.previewMode && w.hints.first().code == "a");
+            QTest::keyClicks(&w, "a");
+            WAIT(w.framePage == 2);
+            w.action("C-o");
+            WAIT(w.framePage == 1);
             w.action("p");
             w.action("a");
             WAIT(!w.preview.isNull());

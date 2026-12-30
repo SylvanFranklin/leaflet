@@ -17,7 +17,7 @@ void Window::drawPicker(QPainter &p) {
     auto fg = palette().windowText().color();
     QColor muted(dark ? "#ffffff" : "#796d74"), accent(dark ? "#ffffff" : "#9a153b");
     QColor rule(dark ? "#444444" : "#e8e1df");
-    int x = qMax(28, (width() - 780) / 2), w = width() - 2 * x;
+    const int x = pickerInset, w = width() - 2 * x;
     p.fillRect(rect(), palette().window());
     p.drawPixmap(QRect(x - 6, 29, 62, 62), logo);
     type(p, 29, fg, QFont::DemiBold);

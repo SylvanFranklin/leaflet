@@ -1,0 +1,92 @@
+#pragma once
+#include "library.h"
+#include "pdf.h"
+#include <QtWidgets>
+#include <atomic>
+
+class Window : public QWidget {
+    enum Mode { Library, Contents, Marks, Reading, Command, Search, Define, Password };
+    Mode mode=Library, origin=Library;
+    QString configDir, path, password, pendingPath;
+    Settings prefs;
+    leaflet_Reader r{};
+    QSettings history;
+    QLineEdit input{this};
+    QPixmap logo{":/assets/leaflet.png"};
+    QVector<Book> books;
+    QVector<Chapter> chapters, rows;
+    QByteArray catalog;
+    QVector<int> matches;
+    int selected=0, first=0;
+    bool scanning=false, opening=false, searching=false, dragging=false;
+    QString message, pendingKeys;
+    QTimer toast, refresh, renderDelay;
+    QVector<int> back, forward;
+    QMap<QString,int> marks;
+    struct Hit { int page; QRectF box; };
+    QVector<Hit> hits;
+    int hit=-1;
+    Selection selection;
+    QPointF anchor;
+    QHash<int,PageInfo> pages;
+    QCache<QString,QImage> images;
+    QImage frame;
+    QRect frameClip;
+    QSize frameSize;
+    int framePage=0;
+    bool frameDark=false;
+    QString requested;
+    int direction=1;
+    qint64 lastTurn=0;
+    // Only the render worker owns this document. Search has an independent context.
+    std::unique_ptr<Pdf> pdf;
+    QThreadPool renderer, finder, files;
+    std::atomic_uint generation=0, query=0, index=0, renderID=0, selectID=0;
+    bool picker() const { return mode<=Marks; }
+    QRect paper() const;
+    QPointF position(QPointF point) const;
+    int capacity() const;
+    void save();
+    void load();
+    void lights();
+    void theme();
+    void notice(QString text);
+    void list(Mode target);
+    void filter();
+    void choose();
+    void normal();
+    void prompt(Mode target);
+    void accept();
+    void escape();
+    void action(QString key);
+    void jump(int page,bool record=true);
+    void changed(int old);
+    void render();
+    void search(QString needle);
+    void focusHit(int n);
+    void select(QPointF point,bool word);
+    void define(QString word);
+    void help();
+    void drawPicker(QPainter &p);
+    void drawPage(QPainter &p);
+    void arrange();
+protected:
+    bool eventFilter(QObject *,QEvent *) override;
+    void keyPressEvent(QKeyEvent *) override;
+    void paintEvent(QPaintEvent *) override;
+    void resizeEvent(QResizeEvent *) override;
+    void showEvent(QShowEvent *) override;
+    void changeEvent(QEvent *) override;
+    void wheelEvent(QWheelEvent *) override;
+    void mousePressEvent(QMouseEvent *) override;
+    void mouseReleaseEvent(QMouseEvent *) override;
+    void mouseDoubleClickEvent(QMouseEvent *) override;
+    void mouseMoveEvent(QMouseEvent *) override;
+    void dragEnterEvent(QDragEnterEvent *) override;
+    void dropEvent(QDropEvent *) override;
+public:
+    Window();
+    ~Window();
+    void open(QString file,QString secret={});
+    friend class Smoke;
+};

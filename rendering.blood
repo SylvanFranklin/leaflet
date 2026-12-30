@@ -1,0 +1,41 @@
+namespace leaflet
+
+// Small pages are cheap enough to retain whole. For high zoom or very long
+// sheets, align the backing rectangle to a grid and overscan by one cell.
+@repr(C)
+pub struct Raster {
+    pub width: i64
+    pub height: i64
+    pub left: i64
+    pub top: i64
+    pub right: i64
+    pub bottom: i64
+}
+
+priv fn pixels(n: i64, ratio: f64) -> i64 {
+    (n.to_f64() * ratio + 0.5).to_i64()
+}
+
+@export("leaf_raster")
+pub fn raster(r: Reader, dpi: f64) -> Raster {
+    let ratio = std.num.clamp(dpi, 1.0, 4.0)
+    let width = std.num.max(1, pixels(r.paper_w, ratio))
+    let height = std.num.max(1, pixels(r.paper_h, ratio))
+    if width * height <= 6000000 {
+        return Raster { width, height, left: 0, top: 0, right: width, bottom: height }
+    }
+    let left = std.num.max(0, pixels(r.x, ratio) / 512 * 512 - 512)
+    let top = std.num.max(0, pixels(r.y, ratio) / 512 * 512 - 512)
+    let right = std.num.min(width, (pixels(r.x + r.width, ratio) / 512 + 2) * 512)
+    let bottom = std.num.min(height, (pixels(r.y + r.height, ratio) / 512 + 2) * 512)
+    Raster { width, height, left, top, right, bottom }
+}
+
+test "zoom does not allocate a full poster" {
+    let r = Reader { page: 1, pages: 2, zoom: 800, x: 340, y: 3000, step: 60,
+        width: 1280, height: 800, paper_w: 10000, paper_h: 14000, count: 0, prefix: 0, fit_width: 1 }
+    let p = raster(r, 2.0)
+    assert p.top <= 6000 && p.bottom >= 7600
+    assert p.left <= 680 && p.right >= 3240
+    assert (p.right - p.left) * (p.bottom - p.top) < 16000000
+}

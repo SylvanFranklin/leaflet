@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+ <defs>
+  <linearGradient id="wine" x2="0" y2="1">
+   <stop stop-color="#410417"/><stop offset="1" stop-color="#b21541"/>
+  </linearGradient>
+  <linearGradient id="rim" x2="0.35" y2="1">
+   <stop stop-color="#ffdce6" stop-opacity=".75"/><stop offset=".37" stop-color="#ff8ea8" stop-opacity=".06"/><stop offset="1" stop-color="#eb4775" stop-opacity=".5"/>
+  </linearGradient>
+  <linearGradient id="paper" x2="0.15" y2="1">
+   <stop stop-color="#fff"/><stop offset=".52" stop-color="#fff8fa"/><stop offset="1" stop-color="#e7bac7"/>
+  </linearGradient>
+  <linearGradient id="fold" x2="1" y2=".2">
+   <stop stop-color="#e4adbf"/><stop offset=".84" stop-color="#fff"/>
+  </linearGradient>
+ </defs>
+ <rect width="812" height="812" x="106" y="106" rx="212" fill="url(#wine)" stroke="url(#rim)" stroke-width="9"/>
+ <g stroke-linejoin="round" stroke="#fff5fa" stroke-width="6">
+  <path fill="url(#paper)" d="M487 738Q416 664 256 657V357Q410 366 487 464Z"/>
+  <path fill="url(#fold)" d="M528 666V403Q591 311 712 266V522Q601 567 528 666Z"/>
+  <path fill="url(#paper)" d="M540 738Q615 634 751 558V390L777 385V654Q638 663 540 738Z"/>
+ </g>
+</svg>

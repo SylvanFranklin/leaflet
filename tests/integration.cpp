@@ -251,6 +251,8 @@ class Smoke {
                 .toUtf8());
         Window w;
         prepareWindow(w);
+        // Keep cache measurements independent of the desktop tiling manager.
+        w.setFixedSize(960, 760);
         w.show();
         WAIT(!w.scanning && !w.tagging && w.matches.size() == 3);
         w.open(a);
@@ -372,7 +374,7 @@ class Smoke {
         w.dropEvent(&drop);
         WAIT(!w.opening && w.openQueue.isEmpty() && w.framePage == 1);
         CHECK(w.tabs.size() == 11 && w.tabBar.currentIndex() == 10 && w.tab->path.endsWith("11.pdf"));
-        w.resize(510, 420);
+        w.setFixedSize(510, 420);
         for (int i = 1; i <= 9; ++i) {
             QTest::keyClick(&w, Qt::Key(Qt::Key_0 + i), Qt::ControlModifier);
             CHECK(w.tab == w.tabs[i - 1] && w.tabBar.currentIndex() == i - 1);
@@ -417,12 +419,24 @@ class Smoke {
         WAIT(w.framePage == 1);
         auto trees = w.frame;
         CHECK(trees.size() == birds.size() && trees != birds);
+        CHECK(w.images.contains(w.requested));
         for (int i = 0; i < 30; ++i) {
             w.switchTab(12);
             CHECK(w.frame.cacheKey() == birds.cacheKey());
             w.switchTab(0);
             CHECK(w.frame.cacheKey() == trees.cacheKey());
         }
+        // Under memory pressure the rasters should instead be recreated
+        // from their own source files, with exactly the same pixels.
+        w.images.setMaxCost(1);
+        CHECK(w.images.isEmpty());
+        w.switchTab(12);
+        WAIT(w.framePage == 1);
+        CHECK(w.frame == birds);
+        w.switchTab(0);
+        WAIT(w.framePage == 1);
+        CHECK(w.frame == trees);
+        w.images.setMaxCost(w.prefs.cache * 1024);
         w.switchTab(11);
         WAIT(w.framePage == 1 && w.tab->chaptersReady);
         CHECK(w.tab->path == locked && w.tab->chapters.size() == 2);

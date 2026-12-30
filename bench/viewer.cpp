@@ -65,6 +65,7 @@ int main(int argc, char **argv) {
     QTemporaryDir tmp;
     if (!tmp.isValid() || argc < 2 || argc > 3) return 1;
     qputenv("XDG_CONFIG_HOME", tmp.path().toUtf8());
+    qputenv("XDG_STATE_HOME", (tmp.path() + "/state").toUtf8());
     QDir().mkpath(tmp.path() + "/leaflet");
     QFile prefs(tmp.path() + "/leaflet/config.toml");
     if (!prefs.open(QIODevice::WriteOnly)) return 2;

@@ -17,11 +17,11 @@ Escape returns to the picker. There it clears the filter or resumes your documen
 
 == Tabs
 `⌘T` opens a *Search* tab. Press Return to open a result in place or switch
-to its existing tab. Search tabs keep your query and selection. Documents keep
-their page, zoom, scroll position, marks, jumps and search results.
-Switch with `⌘1`–`⌘9`. Close with `⌘W` or middle-click. On Linux use Ctrl for Command.
-Scroll the strip or cycle with `gt`, `gT`, `Ctrl-Tab` or `Ctrl-Shift-Tab`.
-`12gt` selects tab 12. Set `window.show_single_tab = true` to show a lone document tab.
+to its existing tab. Switch with `⌘1`–`⌘9` and close with `⌘W` or middle-click.
+On Linux use Ctrl for Command. Scroll the strip or cycle with `gt`, `gT`,
+`Ctrl-Tab` or `Ctrl-Shift-Tab`. Use `12gt` for tab 12. On restart, Leaflet restores
+document tabs in order, including the active document, page, zoom and scroll position.
+Search tabs are temporary. Set `window.restore_tabs = false` to start at the picker.
 
 == Commands and reference papers
 Press `⌘K` (`Ctrl-K` on Linux) in the library or reader. Type fragments of a command,
@@ -67,12 +67,12 @@ leaflet --default-config  # print every option with examples
 leaflet --check-config    # validate the file, exit 1 on errors
 leaflet --dump-config     # parsed settings as JSON, including inherited roots
 ```
-Use `XDG_CONFIG_HOME` to select another config directory for Leaflet and Raymarch.
-The checker verifies TOML, names, types and ranges. It does not test whether paths
-exist or run key bindings. Window dimensions apply at startup and when changed.
-Set `reader.dark = false` for original page colors at startup and
-`reader.resume = false` to start on page one. Positions and marks stay in the
-application data directory. Runtime toggles leave TOML untouched.
+Use `XDG_CONFIG_HOME` for a different Leaflet and Raymarch config directory.
+The checker validates TOML, names, types and ranges. Window dimensions apply
+at startup and when changed. Set `reader.dark = false` for original page colors or
+`reader.resume = false` to start on page one. Tabs load when selected. Leaflet skips
+missing files and asks again for passwords. Tabs, positions and marks live in the app
+data directory or `$XDG_STATE_HOME/leaflet/state.ini` when set.
 
 #pagebreak()
 = Extending the dashboard
@@ -82,7 +82,8 @@ application data directory. Runtime toggles leave TOML untouched.
 width = 1100
 height = 800
 fullscreen = false
-show_single_tab = false
+show_single_tab = false # hide the strip for one document
+restore_tabs = true
 
 [library]
 query = "@papers #outline"
@@ -100,13 +101,12 @@ papers = "~/Research"
 "L" = "C-i"
 "r" = ":reload"
 ```
-Search `@papers fluids` to limit matches to the named root. A list is a
-UTF-8 text file with one document path per line. Relative paths resolve beside
-the list. Blank lines and lines starting with a hash are ignored.
-Another program can maintain these lists without running inside Leaflet.
-Use *Rescan library* or Ctrl-r in the dashboard to refresh. The idle dashboard checks every two minutes by default.
-Set `refresh_seconds = 0` to disable polling. The initial query applies when
-entering the library. A reload preserves a search you have typed. Use `--list` for paths or `--list-tags` for tags and paths.
+Search `@papers fluids` within a named root. External programs can maintain UTF-8
+lists with one document path per line, relative to the list or absolute.
+Leaflet skips blank lines and lines starting with a hash. Use *Rescan library*
+or Ctrl-r to refresh. The idle picker checks every two minutes unless
+`refresh_seconds = 0`. Reloading preserves your query. Use `--list` for paths
+or `--list-tags` for tags and paths.
 
 Click the filters or combine tags with a filename or collection.
 Try `@papers #typst #paper #outline sky`. *Outline* counts jump targets,

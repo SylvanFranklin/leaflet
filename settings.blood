@@ -12,6 +12,7 @@ priv struct Preferences {
     pub window_height: i64
     pub fullscreen: bool
     pub show_single_tab: bool
+    pub restore_tabs: bool
     pub resume: bool
     pub query: str
     pub refresh_seconds: i64
@@ -80,7 +81,7 @@ priv fn validate(doc: toml.Value) -> str {
                 return "Expected nonempty names and strings in [$name]"
             }
             match field {
-                "reader.dark" | "reader.traffic_lights" | "reader.resume" | "window.fullscreen" | "window.show_single_tab" | "library.raymarch" => {
+                "reader.dark" | "reader.traffic_lights" | "reader.resume" | "window.fullscreen" | "window.show_single_tab" | "window.restore_tabs" | "library.raymarch" => {
                     if section.value.get_bool(key).is_none() { return "Expected boolean for $field" }
                 }
                 "reader.dictionary" | "library.query" => {
@@ -146,6 +147,7 @@ priv fn settings(local: [u8], raymarch: [u8]) -> Preferences {
         window_height: window.get_int("height") ?? 760,
         fullscreen: window.get_bool("fullscreen") ?? false,
         show_single_tab: window.get_bool("show_single_tab") ?? false,
+        restore_tabs: window.get_bool("restore_tabs") ?? true,
         resume: reader.get_bool("resume") ?? true,
         query: library.get_str("query") ?? "",
         refresh_seconds: library.get_int("refresh_seconds") ?? 120,
@@ -181,6 +183,15 @@ test "invalid TOML reports location and disabling Raymarch keeps custom roots" {
     let custom = settings("[library]\nraymarch=false\npaths=['/abc']", "[broken")
     assert custom.warning.is_empty()
     assert custom.roots.len() == 1
+}
+
+test "tab restoration and last-page resume are independent" {
+    assert settings("", "").restore_tabs
+    let p = settings("[window]\nrestore_tabs=false", "")
+    assert !p.restore_tabs && p.resume
+    let q = settings("[reader]\nresume=false", "")
+    assert q.restore_tabs && !q.resume
+    assert settings("[window]\nrestore_tabs=1", "").warning.contains("window.restore_tabs")
 }
 
 test "reject typos, invalid ranges and mixed path arrays" {

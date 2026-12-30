@@ -106,12 +106,11 @@ int main(int argc, char **argv) {
     }
     Application app(argc, argv);
     Window window;
-    app.window = &window;
-    window.show();
-    for (const auto &file : std::as_const(app.pending))
-        window.open(file);
     for (const auto &file : app.arguments().mid(1))
-        if (!file.startsWith("-psn")) window.open(file);
+        if (!file.startsWith("-psn")) app.pending.append(file);
+    app.window = &window;
+    window.startSession(app.pending);
+    window.show();
     int result = app.exec();
     app.window = nullptr;
     return result;

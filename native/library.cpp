@@ -44,6 +44,7 @@ Settings Settings::load(const QString &directory) {
     s.windowSize = QSize(doc["window_width"].toInt(), doc["window_height"].toInt());
     s.fullscreen = doc["fullscreen"].toBool();
     s.showSingleTab = doc["show_single_tab"].toBool();
+    s.restoreTabs = doc["restore_tabs"].toBool(true);
     s.resume = doc["resume"].toBool();
     s.refreshSeconds = doc["refresh_seconds"].toInt();
     s.query = doc["query"].toString();

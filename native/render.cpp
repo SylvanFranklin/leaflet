@@ -47,7 +47,7 @@ Document *Window::engine(const TabPtr &source) {
 }
 
 void Window::render() {
-    if (tab->path.isEmpty() || libraryVisible()) return;
+    if (!tab->r.pages || libraryVisible()) return;
     leaf_viewport(&tab->r, width(), viewport().height());
     auto page = int(tab->r.page);
     if (!tab->pages.contains(page)) {
@@ -152,6 +152,7 @@ void Window::render() {
 }
 
 void Window::changed(int old) {
+    scheduleSessionSave();
     if (tab->r.page != old) {
         resetHints();
         tab->direction = tab->r.page > old ? 1 : -1;

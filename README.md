@@ -10,6 +10,8 @@ Drop a document into Leaflet or press `o` to search your library. Type parts of 
 
 Press `⌘T` to open a **Search** tab. Return opens the selected document in that tab. Switch with `⌘1` through `⌘9` and close with `⌘W`. On Linux, use Ctrl in place of Command.
 
+Leaflet reopens your PDF and DjVu tabs in order and returns to the last active document. Search tabs are temporary. Set `restore_tabs = false` under `[window]` to start at the picker.
+
 | Keys | Action |
 | --- | --- |
 | `j` / `k` | Scroll down or up |

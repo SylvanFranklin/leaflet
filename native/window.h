@@ -85,6 +85,9 @@ class Window : public QWidget {
     bool pendingOutline = false;
     Settings prefs;
     QSettings history;
+    QTimer sessionDelay;
+    bool sessionStarted = false;
+    QString lastDocument;
     QLineEdit input{this};
     QPushButton onlyPapers{"#paper", this}, onlyTypst{"#typst", this}, onlyOutline{"#outline", this};
     DictionaryPanel dictionary{this};
@@ -115,6 +118,7 @@ class Window : public QWidget {
         LibraryState library;
         std::weak_ptr<Tab> opener;
         leaflet_Reader r{};
+        bool needsOpen() const { return !path.isEmpty() && !r.pages; }
         QVector<int> back, forward;
         QMap<QString, int> marks;
         QVector<Chapter> chapters;
@@ -153,6 +157,7 @@ class Window : public QWidget {
     void closeCurrentTab();
     void openNext();
     void startOpen(OpenRequest request, QString secret = {});
+    void readDocument(const QString &path, const QString &secret, bool outline, const TabPtr &destination);
     void activate(const TabPtr &next);
     void finishOpen(const TabPtr &next, int count, const TabPtr &destination);
     struct Hint {
@@ -195,6 +200,9 @@ class Window : public QWidget {
     QPointF position(QPointF point) const;
     int capacity() const;
     void save(const TabPtr &source);
+    void restoreView(const TabPtr &source, int count, bool fromSession);
+    void scheduleSessionSave();
+    void saveSession();
     void openFile();
     void commandPalette();
     void runPaletteCommand(const QString &key);
@@ -246,6 +254,7 @@ class Window : public QWidget {
   public:
     Window();
     ~Window();
+    void startSession(const QStringList &files = {});
     void open(QString file, QString secret = {}, bool showOutline = false);
     friend class Smoke;
     friend class ViewerBenchmark;

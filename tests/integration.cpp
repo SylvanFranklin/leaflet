@@ -544,6 +544,152 @@ class Smoke {
         WAIT(w.tabBar.isVisible() && w.tab->r.height == w.height() - DocumentBar::barHeight);
         CHECK(w.tabBar.count() == 1 && w.tabBar.currentIndex() == 0 && w.tab->path == b);
     }
+    static void sessionRestore(const QString &root) {
+        const auto dir = QDir(root).canonicalPath() + "/Session";
+        CHECK(QDir().mkpath(dir));
+        const auto config = root + "/leaflet/config.toml";
+        put(config, "[reader]\ntraffic_lights=false\n[library]\nraymarch=false");
+        const auto a = dir + "/A, λ.pdf";
+        const auto b = dir + "/B.djvu";
+        const auto c = dir + "/Missing.pdf";
+        const auto locked = dir + "/Protected.pdf";
+        const auto extra = dir + "/Extra.pdf";
+        makePdf(a);
+        CHECK(QFile::copy(":/tests/field.djvu.fixture", b));
+        linkedPdf(c);
+        linkedPdf(extra);
+        lockedPdf(c, locked);
+        const auto originalState = qgetenv("XDG_STATE_HOME");
+        qputenv("XDG_STATE_HOME", dir.toUtf8());
+        leaflet_Reader saved{};
+        {
+            Window w;
+            prepareWindow(w);
+            w.startSession({a, b, c});
+            w.show();
+            WAIT(!w.opening && w.tab->path == c && w.framePage == 1);
+            w.switchTab(1);
+            w.action("G");
+            WAIT(w.framePage == 2);
+            w.open(locked, "trees");
+            WAIT(w.tab->path == locked && w.framePage == 1);
+            w.switchTab(0);
+            w.jump(3);
+            WAIT(w.framePage == 3);
+            QTest::keyClicks(&w, "s+jjma");
+            saved = w.tab->r;
+            CHECK(saved.page == 3 && saved.zoom == 110 && saved.y > 0);
+            w.newTab();
+            w.input.setText("temporary query");
+            WAIT(!w.sessionDelay.isActive());
+            CHECK(w.history.value("session/active") == a);
+            CHECK((w.history.value("session/files").toStringList() == QStringList{a, b, c, locked}));
+            QFile state(w.history.fileName());
+            CHECK(state.open(QIODevice::ReadOnly));
+            const auto bytes = state.readAll();
+            CHECK(!bytes.contains("trees") && !bytes.contains("temporary query"));
+        }
+        CHECK(QFile::remove(c));
+        {
+            Window w;
+            prepareWindow(w);
+            w.startSession();
+            w.show();
+            CHECK(w.tabs.size() == 3 && w.tabBar.currentIndex() == 0);
+            WAIT(w.framePage == 3 && w.tab->chaptersReady);
+            CHECK(w.tab->path == a && w.tab->r.fit_width && w.tab->marks.value("a") == 3);
+            CHECK(w.tab->r.zoom == saved.zoom && w.tab->r.x == saved.x && w.tab->r.y == saved.y);
+            CHECK(w.tabs[1]->needsOpen() && w.tabs[2]->needsOpen());
+            w.renderer.waitForDone();
+            CHECK(w.engines.size() == 1);
+        }
+        {
+            // A second restart must keep the unvisited tabs and their page numbers.
+            Window w;
+            w.startSession({b});
+            WAIT(!w.opening && w.framePage == 2);
+            CHECK(w.tabs.size() == 3 && w.tab->path == b && w.tabBar.currentIndex() == 1);
+            CHECK(w.tabs[0]->needsOpen() && w.tabs[2]->needsOpen());
+            w.switchTab(2);
+            w.switchTab(1);
+            WAIT(!w.opening);
+            CHECK(w.mode == Window::Reading && w.tab->path == b);
+            w.switchTab(2);
+            WAIT(w.mode == Window::Password);
+            QTest::keyClicks(&w.input, "trees");
+            QTest::keyClick(&w.input, Qt::Key_Return);
+            WAIT(w.framePage == 1 && w.tab->path == locked);
+            CHECK(w.tabBar.currentIndex() == 2 && w.tabs.size() == 3);
+            w.newTab();
+            w.open(a);
+            WAIT(!w.opening && w.framePage == 3);
+            CHECK(w.tabs.size() == 3 && w.tab->path == a);
+            w.closeTab(1);
+        }
+        {
+            Window w;
+            w.startSession({extra});
+            WAIT(!w.opening && w.framePage == 1);
+            CHECK(w.tab->path == extra && w.tabs.size() == 3 && w.tabs[1]->path == locked);
+            w.switchTab(1);
+            WAIT(w.mode == Window::Password);
+            QTest::keyClick(&w.input, Qt::Key_Escape);
+            CHECK(w.tabs.size() == 2 && w.tab->path == extra);
+            w.closeCurrentTab();
+            WAIT(w.framePage == 3);
+        }
+        {
+            // Launching a different, protected PDF should leave the restored
+            // tab untouched when the password prompt is accepted or canceled.
+            Window w;
+            w.startSession({locked});
+            WAIT(w.mode == Window::Password);
+            QTest::keyClick(&w.input, Qt::Key_Escape);
+            WAIT(!w.opening && w.mode == Window::Reading);
+            CHECK(w.tabs.size() == 1 && w.tab->path == a);
+        }
+        {
+            Window w;
+            w.startSession({locked});
+            WAIT(w.mode == Window::Password);
+            QTest::keyClicks(&w.input, "trees");
+            QTest::keyClick(&w.input, Qt::Key_Return);
+            WAIT(!w.opening && w.framePage > 0);
+            CHECK(w.tab->path == locked && w.tabs.size() == 2 && w.tabs[0]->needsOpen());
+            w.closeCurrentTab();
+            WAIT(w.framePage == 3);
+        }
+        put(config, "[reader]\nresume=false\n[library]\nraymarch=false");
+        {
+            Window w;
+            w.startSession();
+            WAIT(w.framePage == 1);
+            CHECK(w.tabs.size() == 1 && w.tab->path == a && w.tab->r.zoom == 100);
+            w.closeCurrentTab();
+        }
+        {
+            Window w;
+            w.startSession();
+            CHECK(w.tabs.isEmpty() && w.mode == Window::Library);
+            w.open(a);
+            WAIT(w.framePage == 1);
+        }
+        put(config, "[window]\nrestore_tabs=false\n[library]\nraymarch=false");
+        {
+            Window w;
+            w.startSession();
+            CHECK(!w.prefs.restoreTabs && w.tabs.isEmpty() && w.mode == Window::Library);
+            w.open(extra);
+            WAIT(w.framePage == 1);
+        }
+        put(config, "[library]\nraymarch=false");
+        {
+            Window w;
+            w.startSession();
+            CHECK(w.tabs.isEmpty() && !w.history.contains("session/files"));
+        }
+        qputenv("XDG_STATE_HOME", originalState);
+    }
     static void libraryTags(const QString &root) {
         const auto base = QDir(root).canonicalPath() + "/Shelf";
         const auto cache = root + "/tag-cache";
@@ -1134,6 +1280,7 @@ class Smoke {
         libraryTags(root);
         djvu(root);
         documentTabs(root);
+        sessionRestore(root);
         if (qEnvironmentVariableIsSet("LEAFLET_TEST_DOWNLOAD")) {
             Window live;
             live.show();
@@ -1154,6 +1301,7 @@ int main(int argc, char **argv) {
     CHECK(tmp.isValid());
     qputenv("HOME", tmp.path().toUtf8());
     qputenv("XDG_CONFIG_HOME", tmp.path().toUtf8());
+    qputenv("XDG_STATE_HOME", (tmp.path() + "/state").toUtf8());
     defaultToOffscreen();
     QApplication app(argc, argv);
     QStandardPaths::setTestModeEnabled(true);

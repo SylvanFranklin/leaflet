@@ -23,10 +23,14 @@ QFont readerFont() {
 static QString directory() {
     return qEnvironmentVariable("XDG_CONFIG_HOME", QDir::homePath() + "/.config");
 }
-Window::Window()
-    : configDir(directory()),
-      history(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/state.ini",
-              QSettings::IniFormat) {
+
+static QString statePath() {
+    const auto base = qEnvironmentVariable("XDG_STATE_HOME");
+    if (QDir::isAbsolutePath(base)) return QDir(base).filePath("leaflet/state.ini");
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/state.ini";
+}
+
+Window::Window() : configDir(directory()), history(statePath(), QSettings::IniFormat) {
     QDir().mkpath(configDir + "/leaflet");
     auto configFile = configDir + "/leaflet/config.toml";
     if (!QFile::exists(configFile) && QFile::copy(":/config.toml", configFile))
@@ -142,10 +146,9 @@ Window::Window()
     });
 }
 Window::~Window() {
-    for (const auto &item : std::as_const(tabs)) {
+    if (!sessionStarted || sessionDelay.isActive()) saveSession();
+    for (const auto &item : std::as_const(tabs))
         ++item->query;
-        save(item);
-    }
     ++lookupID;
     ++previewID;
     ++index;
@@ -160,18 +163,6 @@ Window::~Window() {
     files.waitForDone();
     tagger.waitForDone();
     finder.waitForDone();
-}
-
-void Window::save(const TabPtr &source) {
-    if (source->path.isEmpty()) return;
-    history.beginGroup(QUrl::toPercentEncoding(source->path));
-    history.setValue("page", int(source->r.page));
-    history.beginGroup("marks");
-    for (auto it = source->marks.cbegin(); it != source->marks.cend(); ++it)
-        history.setValue(it.key(), it.value());
-    history.endGroup();
-    history.endGroup();
-    history.sync();
 }
 
 void Window::load(bool automatic) {
@@ -207,6 +198,7 @@ void Window::load(bool automatic) {
         if (tabs.isEmpty()) configure(*tab);
         for (const auto &item : std::as_const(tabs))
             configure(*item);
+        if (prefs.restoreTabs != s.restoreTabs) scheduleSessionSave();
         prefs = s;
         arrange();
         images.setMaxCost(prefs.cache * 1024);
@@ -279,6 +271,7 @@ void Window::openFile() {
 void Window::openNext() {
     while (!opening && mode != Password && !openQueue.isEmpty())
         startOpen(openQueue.dequeue());
+    if (!opening && mode != Password && tab->needsOpen()) readDocument(tab->path, {}, false, tab);
 }
 
 void Window::open(QString file, QString secret, bool showOutline) {
@@ -305,16 +298,24 @@ void Window::startOpen(OpenRequest request, QString secret) {
     for (int i = 0; i < tabs.size(); ++i) {
         if (tabs[i]->path != file) continue;
         activate(tabs[i]);
-        if (request.outline) list(Contents);
+        if (tab->needsOpen())
+            readDocument(file, secret, request.outline, tab);
+        else if (request.outline)
+            list(Contents);
         if (destination) closeTab(tabs.indexOf(destination));
         return;
     }
 
+    readDocument(file, secret, request.outline, destination);
+}
+
+void Window::readDocument(const QString &file, const QString &secret, bool outline,
+                          const TabPtr &destination) {
     closeDictionary();
     resetHints();
     opening = true;
     pendingPath = file;
-    pendingOutline = request.outline;
+    pendingOutline = outline;
     auto next = std::make_shared<Tab>(++nextID, file, secret);
     update();
     renderer.start([this, next, destination] {
@@ -326,12 +327,17 @@ void Window::startOpen(OpenRequest request, QString secret) {
         QMetaObject::invokeMethod(this, [this, next, destination, error, locked, count] {
             opening = false;
             if (destination && !tabs.contains(destination)) {
-                // The user closed this Search tab while the file was opening.
+                // The user closed the target tab while the file was opening.
                 if (error.isEmpty()) renderer.start([this, id = next->id] { engines.remove(id); });
                 openNext();
                 return;
             }
             if (locked) {
+                if (destination && destination->needsOpen() && tab != destination) {
+                    // Ask when this tab next becomes active.
+                    openNext();
+                    return;
+                }
                 if (destination && tab != destination) activate(destination);
                 prompt(Password);
                 if (!next->password.isEmpty()) notice("Incorrect password");
@@ -339,27 +345,17 @@ void Window::startOpen(OpenRequest request, QString secret) {
             }
             if (error.isEmpty())
                 finishOpen(next, count, destination);
-            else
+            else {
+                if (destination && destination->needsOpen()) closeTab(tabs.indexOf(destination));
                 notice(error);
+            }
             openNext();
         });
     });
 }
 
 void Window::finishOpen(const TabPtr &next, int count, const TabPtr &destination) {
-    auto &r = next->r;
-    r.pages = count;
-    r.zoom = prefs.zoom;
-    r.step = prefs.step;
-    r.fit_width = prefs.width;
-    history.beginGroup(QUrl::toPercentEncoding(next->path));
-    r.page = prefs.resume ? qBound(1, history.value("page", 1).toInt(), count) : 1;
-    history.beginGroup("marks");
-    for (const auto &k : history.childKeys())
-        next->marks.insert(k, history.value(k).toInt());
-    history.endGroup();
-    history.endGroup();
-
+    restoreView(next, count, destination && destination->needsOpen());
     placeTab(next, tabs.indexOf(destination));
     if (!destination || tab == destination) {
         activate(next);

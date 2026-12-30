@@ -235,7 +235,10 @@ void Window::accept() {
         normal();
     if (target == Search) search(text);
 
-    if (target == Password) open(pendingPath, text, pendingOutline);
+    if (target == Password) {
+        open(pendingPath, text, pendingOutline);
+        openNext();
+    }
 }
 void Window::escape() {
     if (!dictionary.isHidden()) {
@@ -247,6 +250,7 @@ void Window::escape() {
         return;
     }
     if (mode == Library && tab->isSearch()) return closeCurrentTab();
+    if (mode == Password && tab->needsOpen() && tab->path == pendingPath) return closeCurrentTab();
     if (prompting() && origin == Library)
         list(Library, &tab->library);
     else if (prompting() && origin <= Marks)

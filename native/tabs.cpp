@@ -146,6 +146,7 @@ void Window::placeTab(const TabPtr &next, int index) {
         tabBar.setTabText(index, title);
     }
     tabBar.setTabToolTip(index, next->path);
+    scheduleSessionSave();
 }
 
 void Window::newTab() {
@@ -183,8 +184,11 @@ void Window::activate(const TabPtr &next) {
     if (tab->path.isEmpty()) {
         if (!tab->id) tab->library.text = prefs.query;
         list(Library, &tab->library);
-    } else
+    } else {
+        lastDocument = tab->path;
         normal();
+    }
+    scheduleSessionSave();
     if (tab->pendingHit) focusHit(0);
 }
 
@@ -208,13 +212,14 @@ void Window::closeCurrentTab() {
 void Window::closeTab(int number) {
     if (number < 0 || number >= tabs.size()) return;
     const auto removed = tabs.takeAt(number);
+    scheduleSessionSave();
     ++removed->query;
     save(removed);
     {
         QSignalBlocker block(tabBar);
         tabBar.removeTab(number);
     }
-    if (!removed->isSearch()) {
+    if (removed->r.pages) {
         const auto prefix = QString::number(removed->id) + '/';
         for (const auto &key : images.keys())
             if (key.startsWith(prefix)) images.remove(key);

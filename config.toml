@@ -4,6 +4,7 @@ width = 960           # 490..16384
 height = 760          # 360..16384
 fullscreen = false
 show_single_tab = false # set true to show the tab bar with just one open document
+restore_tabs = true   # reopen PDF and DjVu tabs on startup
 
 [reader]
 resume = true         # restore the last page when reopening a document

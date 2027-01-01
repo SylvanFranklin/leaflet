@@ -153,8 +153,11 @@ ctest --test-dir .build/release --output-on-failure
 The integration test and viewer benchmark run offscreen by default. On macOS,
 set `QT_QPA_PLATFORM=cocoa` to show windows and test native window controls. Set
 `LEAFLET_TEST_DICTIONARY=1` to include live local dictionary checks.
-On macOS run `tools/bundle.sh` for an ad hoc signed application with bundled
-dependencies. On Debian run `cpack -G DEB` from the build directory.
+On macOS run `tools/bundle.sh` to bundle dependencies. To keep the same signing
+identity across local builds, run `git config --local leaflet.signingIdentity "Apple Development: …"`
+with a name from `security find-identity -v -p codesigning`. The environment
+variable `LEAFLET_SIGNING_IDENTITY` overrides this setting. Without either
+setting, the script signs ad hoc. On Debian run `cpack -G DEB` from the build directory.
 
 Blood owns normal-mode commands, counts, key sequences, layout, raster bounds,
 link labels, TOML preferences and fuzzy scores. The Qt C++ host manages native

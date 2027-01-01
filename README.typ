@@ -126,8 +126,10 @@ caches tags, page and outline counts, and a fingerprint of the path, size and
 modification time. Documents stay untouched.
 
 Dictionary lookup checks the optional `reader.dictionary` glossary first
-(one word, a tab, then the definition per line). It then uses macOS Dictionary
-Services or local WordNet files. On Debian install `wordnet-base`.
+(one word, a tab, then the definition per line). On macOS it then asks
+Lung Collapse, if installed in `~/Applications` or `/Applications`, through
+`LungCollapse --define WORD`. The fallbacks are macOS Dictionary Services and
+local WordNet files. On Debian install `wordnet-base`.
 PDF and DjVu support outlines and embedded links. Search, selection and
 lookup from the page require embedded text. Leaflet does not perform OCR.
 

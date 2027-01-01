@@ -189,8 +189,32 @@ static QList<QByteArray> senses(QFile &index, const QByteArray &lemma) {
     return {};
 }
 
+#ifdef Q_OS_MACOS
+// Lung Collapse prints an entry and exits with 0, or prints suggestions and exits with 1.
+static QString lungCollapse(const QString &word, bool &found) {
+    found = false;
+    for (const auto &root : {QDir::homePath() + "/Applications", QString("/Applications")}) {
+        const QString program = root + "/Lung Collapse.app/Contents/MacOS/LungCollapse";
+        if (!QFileInfo(program).isExecutable()) continue;
+        QProcess process;
+        process.start(program, {"--define", word}, QIODevice::ReadOnly);
+        if (!process.waitForFinished(5000)) {
+            process.kill();
+            process.waitForFinished(1000);
+            return {};
+        }
+        if (process.exitStatus() != QProcess::NormalExit || process.exitCode() > 1) return {};
+        found = process.exitCode() == 0;
+        return QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+    }
+    return {};
+}
+#endif
+
 QString lookup(QString word, QString dictionary) {
-    word = word.trimmed().toLower();
+    word = word.trimmed();
+    const auto original = word;
+    word = word.toLower();
     if (word.isEmpty()) return {};
     if (!dictionary.isEmpty()) {
         QFile file(dictionary);
@@ -201,7 +225,11 @@ QString lookup(QString word, QString dictionary) {
             }
         }
     }
+    QString missing;
 #ifdef Q_OS_MACOS
+    bool found;
+    missing = lungCollapse(original, found);
+    if (found && !missing.isEmpty()) return missing;
     if (auto d = appleDefinition(word); !d.isEmpty()) return d;
 #endif
     // WordNet data files are installed by wordnet-base on Debian/Ubuntu.
@@ -224,5 +252,5 @@ QString lookup(QString word, QString dictionary) {
             break;
         }
     }
-    return definitions.join("\n\n");
+    return definitions.isEmpty() ? missing : definitions.join("\n\n");
 }

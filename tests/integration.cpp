@@ -1038,6 +1038,18 @@ class Smoke {
             "with curved veins that run toward the tip.\nforest\t" +
                 QByteArray("Trees, shrubs and other vegetation. ").repeated(100) + "\n");
         CHECK(lookup("Maple", root + "/dict.tsv") == "a tree");
+#ifdef Q_OS_MACOS
+        // HOME is temporary here, so this stands in for the installed app.
+        const auto lung = root + "/Applications/Lung Collapse.app/Contents/MacOS/LungCollapse";
+        CHECK(QDir().mkpath(QFileInfo(lung).path()));
+        put(lung, "#!/bin/sh\n[ \"$1\" = --define ] || exit 2\n"
+                  "[ \"$2\" = Qwzxv ] && echo 'Try maple.' && exit 1\necho \"lung: $2\"\n");
+        CHECK(QFile::setPermissions(lung, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        CHECK(lookup("Ad hoc", {}) == "lung: Ad hoc");
+        CHECK(lookup("Maple", root + "/dict.tsv") == "a tree");
+        CHECK(lookup("Qwzxv", {}) == "Try maple.");
+        CHECK(QFile::remove(lung));
+#endif
         if (qEnvironmentVariableIsSet("LEAFLET_TEST_DICTIONARY")) {
             CHECK(!lookup("maple", {}).isEmpty());
             CHECK(!lookup("jump", {}).isEmpty());

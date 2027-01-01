@@ -95,9 +95,9 @@ bool Window::ensurePage(int page) {
 void Window::render() {
     auto &r = tab->r;
     if (!r.pages || libraryVisible()) return;
-    const int gap = tab->spread ? 0 : 12;
+    const int gap = tab->spread ? spreadGap : 12;
     int columns = tab->spread ? 2 : 1;
-    leaf_viewport(&r, width() / columns, viewport().height());
+    leaf_viewport(&r, columnWidth(), viewport().height());
     int first = int(r.page) - (int(r.page) - 1) % columns;
     // Both columns share a baseline for scrolling, even on mixed-size documents.
     auto rowHeight = [&](int start) {
@@ -152,11 +152,12 @@ void Window::render() {
         // Align both inner edges to the spine even when the pages fit with room to spare.
         int margin = std::max<int64_t>(0, r.width - state.paper_w);
         int inset = tab->spread ? (column ? 0 : margin) : margin / 2;
-        int left = column * r.width + inset - state.x;
+        int columnLeft = column * (r.width + spreadGap);
+        int left = columnLeft + inset - state.x;
         auto &tile = visible[page];
         tile = tiles.value(page);
         tile.rect = QRect(left, top, state.paper_w, state.paper_h);
-        tile.column = QRect(column * r.width, viewport().top(), r.width, r.height);
+        tile.column = QRect(columnLeft, viewport().top(), r.width, r.height);
         state.y = std::clamp<int64_t>(viewport().top() - top, 0,
                                       std::max<int64_t>(0, state.paper_h - state.height));
         requestTile(page, state, tile);

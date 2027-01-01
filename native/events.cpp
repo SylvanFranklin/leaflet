@@ -1,6 +1,43 @@
 #include "window.h"
 #include <cmath>
 
+bool Window::event(QEvent *e) {
+    if (e->type() != QEvent::NativeGesture) return QWidget::event(e);
+    auto *gesture = static_cast<QNativeGestureEvent *>(e);
+    if (gesture->gestureType() == Qt::BeginNativeGesture || gesture->gestureType() == Qt::EndNativeGesture)
+        pinchRemainder = 0;
+    if (gesture->gestureType() != Qt::ZoomNativeGesture || mode != Reading || opening || previewPage ||
+        !dictionary.isHidden() || !commands.isHidden() || !tab->r.pages ||
+        !viewport().contains(gesture->position().toPoint()))
+        return QWidget::event(e);
+
+    const auto point = gesture->position();
+    const int page = pageAt(point.toPoint());
+    const auto tile = tiles.value(page ? page : tab->r.page);
+    if (tile.rect.isEmpty()) return QWidget::event(e);
+    gesture->accept();
+    auto &r = tab->r;
+    // Native magnification is incremental. Retain movement below one percent.
+    double zoom = qBound(20.0, (r.zoom + pinchRemainder) * (1.0 + gesture->value()), 800.0);
+    int next = qRound(zoom);
+    pinchRemainder = zoom - next;
+    if (next == r.zoom) return true;
+
+    int old = r.page;
+    if (page) r.page = page;
+    if (!hints.isEmpty()) resetHints();
+    auto size = tab->pages.value(r.page).size;
+    auto local = point - tile.rect.topLeft();
+    r.zoom = next;
+    leaf_layout(&r, size.width(), size.height());
+    // Keep the document point under the gesture fixed, within the pan limits.
+    r.x = qRound64(local.x() * r.paper_w / tile.rect.width() - (point.x() - tile.column.left()));
+    r.y = qRound64(local.y() * r.paper_h / tile.rect.height() - (point.y() - viewport().top()));
+    tab->scrolling = false;
+    changed(old);
+    return true;
+}
+
 bool Window::eventFilter(QObject *obj, QEvent *event) {
     if (obj == &dictionary && event->type() == QEvent::MouseButtonPress) {
         if (!dictionary.box.contains(static_cast<QMouseEvent *>(event)->pos())) closeDictionary();

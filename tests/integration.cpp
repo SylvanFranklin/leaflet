@@ -876,6 +876,18 @@ class Smoke {
         };
         WAIT(!w.tiles.value(2).image.isNull());
         int stride = w.tiles.value(2).rect.top() - w.paper().top();
+        auto pinch = [&](QPointF at, double amount) {
+            QNativeGestureEvent gesture(Qt::ZoomNativeGesture, QPointingDevice::primaryPointingDevice(),
+                                        2, at, at, w.mapToGlobal(at), amount, {});
+            QApplication::sendEvent(&w, &gesture);
+            CHECK(gesture.isAccepted());
+        };
+        auto center = w.paper().center();
+        auto anchor = w.position(center);
+        pinch(center, 0.25);
+        CHECK(w.tab->r.zoom == 125 && QLineF(anchor, w.position(center)).length() < 2);
+        pinch(center, -0.20);
+        CHECK(w.tab->r.zoom == 100 && w.tab->r.y == 0);
         WAIT(w.ensurePage(3));
         // Force a cold page during a fast flick. The previous view must stay
         // on screen while the serial renderer is busy.
@@ -910,14 +922,20 @@ class Smoke {
         CHECK(w.tab->spread && w.dictionary.isHidden());
         WAIT(w.tiles.value(2).size.width() == qRound(w.tiles.value(2).rect.width() * w.devicePixelRatioF()));
         auto right = w.tiles.value(2).rect;
-        CHECK(w.paper().right() + 1 == right.left() && w.paper().top() == right.top());
+        CHECK(w.paper().right() + 2 == right.left() && w.paper().top() == right.top());
         w.action("J");
-        CHECK(w.paper().right() + 1 == w.tiles.value(2).rect.left());
+        CHECK(w.paper().right() + 2 == w.tiles.value(2).rect.left());
         w.action("K");
+        pinch(right.center(), 0.25);
+        CHECK(w.tab->r.page == 2 && w.tab->r.zoom == 125);
+        pinch(right.center(), -0.20);
+        CHECK(w.tab->r.zoom == 100);
+        QTest::mouseClick(&w, Qt::LeftButton, Qt::NoModifier, w.tiles.value(1).rect.center());
+        CHECK(w.tab->r.page == 1);
         QTest::mouseClick(&w, Qt::LeftButton, Qt::NoModifier, right.center());
         CHECK(w.tab->r.page == 2 && w.paper() == right);
         WAIT(!w.tiles.value(3).image.isNull());
-        CHECK(w.tiles.value(3).rect.top() == right.bottom() + 1);
+        CHECK(w.tiles.value(3).rect.top() == right.bottom() + 2);
         wheel(-41);
         CHECK(w.tiles.value(1).rect.top() == right.top() - 41 && w.paper().top() == right.top() - 41);
         QTest::keyClicks(&w, "d");

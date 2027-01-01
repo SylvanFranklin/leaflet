@@ -49,7 +49,7 @@ Find either collection with `@papers` or `@textbooks` in the library.
   [`j k h l` · `Ctrl-d/u`], [Scroll down, up, left, right or move half a screen. Trackpad momentum carries across pages.],
   [`← →` · Space · `Ctrl-f/b`], [Move by page. Press `3` then Right to advance three pages.],
   [`gg` · `G` · `42G`], [Go to the first, last or specified page.],
-  [`s` · `S` · `K J` · `+ -`], [Fit width (`s` or `w`) or page (`S`). Zoom in (`K` or `+`) or out (`J` or `-`).],
+  [`s` · `S` · `K J` · `+ -`], [Fit width (`s` or `w`) or page (`S`). Zoom in (`K` or `+`) or out (`J` or `-`), or pinch on the trackpad to zoom around the pointer.],
   [`o` · `t` · `M` · `[ ]`], [Open the library, float chapters or marks over the page, or step between chapters. Type to filter. Return jumps and Escape dismisses the panel.],
   [`Ctrl-g`], [Briefly show the filename, page and zoom.],
   [`ma` · `'a` · `Ctrl-o/i`], [Set or recall mark a. Jump back or forward.],

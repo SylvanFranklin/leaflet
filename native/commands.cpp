@@ -349,7 +349,7 @@ void Window::action(QString key) {
         std::swap(r.zoom, tab->otherZoom);
         std::swap(r.fit_width, tab->otherFitWidth);
         std::swap(r.x, tab->otherX);
-        r.width = tab->spread ? width() / 2 : width();
+        r.width = columnWidth();
         if (r.paper_h && tab->pages.contains(r.page)) {
             auto size = tab->pages.value(r.page).size;
             auto previousHeight = r.paper_h;

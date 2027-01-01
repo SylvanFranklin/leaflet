@@ -214,6 +214,10 @@ class Window : public QWidget {
     QRect navigatorBox() const;
     QRect promptBox() const;
     int indexAt(QPoint point) const;
+    static constexpr int spreadGap = 1;
+    int columnWidth() const { return tab->spread ? (width() - spreadGap) / 2 : width(); }
+    double pinchRemainder = 0;
+    bool event(QEvent *) override;
     QRect paper() const;
     QPointF position(QPointF point, int page = 0) const;
     int capacity() const;

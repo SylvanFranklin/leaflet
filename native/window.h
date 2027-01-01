@@ -129,6 +129,8 @@ class Window : public QWidget {
         QHash<int, QPair<int, int>> hitRanges;
         int hit = -1;
         bool spread = false, scrolling = false;
+        // The active layout lives in r. Swap these values when toggling layouts.
+        int64_t otherZoom = 100, otherFitWidth = 0, otherX = 0;
         bool searching = false, pendingHit = false;
         std::atomic_uint query = 0;
         Tab(quint64 id = 0, QString path = {}, QString password = {})
@@ -178,7 +180,6 @@ class Window : public QWidget {
     QPointF anchor;
     QCache<QString, QImage> images;
     QImage frame;
-    static constexpr int pageGap = 12;
     struct Tile {
         QRect rect, column, clip;
         std::shared_ptr<int> job;

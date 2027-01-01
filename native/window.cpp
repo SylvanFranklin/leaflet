@@ -200,6 +200,14 @@ void Window::load(bool automatic) {
         for (const auto &item : std::as_const(tabs))
             configure(*item);
         if (prefs.restoreTabs != s.restoreTabs) scheduleSessionSave();
+        // A saved override lasts until the configured color matches it.
+        // Keep s.effective unchanged so file watching compares the actual config.
+        if (history.contains("appearance/dark")) {
+            const bool saved = history.value("appearance/dark").toBool();
+            if (s.darkPages == saved && s.warning.isEmpty()) history.remove("appearance/dark");
+            s.darkPages = saved;
+        }
+        if (s.darkPages != prefs.darkPages && !preview.isNull()) preview.invertPixels();
         prefs = s;
         arrange();
         images.setMaxCost(prefs.cache * 1024);

@@ -55,8 +55,8 @@ Find either collection with `@papers` or `@textbooks` in the library.
   [`ma` · `'a` · `Ctrl-o/i`], [Set or recall mark a. Jump back or forward.],
   [`/` · `n N` · Escape], [Search document text, visit hits or return to the picker.],
   [`f` · `p`], [Type a link label to follow or preview. Press Return to jump from a preview or Escape to dismiss. Right-click an internal link to preview it.],
-  [`y` · `d` / `D`], [Drag or double-click to select. Copy with `y`. With no selection, `d` toggles two pages side by side. With text selected, `d` looks it up and `D` opens Lung Collapse.],
-  [`i` / `I` · `F`], [Invert page and preview colors or toggle fullscreen. The picker, panels and page margins stay black.],
+  [`y` · `d` / `D`], [Drag or double-click to select. Copy with `y`. With no selection, `d` toggles two pages side by side. Each view remembers its own zoom and fit. With text selected, `d` looks it up and `D` opens Lung Collapse.],
+  [`i` / `I` · `F`], [Invert page and preview colors or toggle fullscreen. Leaflet remembers page colors across restarts. The picker, panels and page margins stay black.],
   [`?` · `⌘O` · `q`], [Show shortcuts, open a path or quit.],
 )
 

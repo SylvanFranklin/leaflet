@@ -59,7 +59,6 @@ void DocumentBar::paintEvent(QPaintEvent *event) {
         p.setClipRect(box);
         if (active) {
             p.fillRect(box, QColor("#200a11"));
-            p.fillRect(box.left(), box.bottom() - 1, box.width(), 2, QColor("#e12858"));
         } else {
             p.fillRect(box.right(), 8, 1, barHeight - 16, QColor("#393939"));
         }

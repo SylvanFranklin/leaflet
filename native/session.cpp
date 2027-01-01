@@ -63,6 +63,9 @@ void Window::save(const TabPtr &source) {
     history.beginGroup(QUrl::toPercentEncoding(source->path));
     history.setValue("page", int(r.page));
     history.setValue("spread", source->spread);
+    history.setValue("other_zoom", int(source->otherZoom));
+    history.setValue("other_fit_width", bool(source->otherFitWidth));
+    history.setValue("other_x", int(source->otherX));
     history.setValue("zoom", int(r.zoom));
     history.setValue("fit_width", bool(r.fit_width));
     history.setValue("width", int(r.width));
@@ -78,13 +81,17 @@ void Window::save(const TabPtr &source) {
 void Window::restoreView(const TabPtr &source, int count, bool fromSession) {
     auto &r = source->r;
     r.pages = count;
-    r.zoom = prefs.zoom;
+    source->otherZoom = r.zoom = prefs.zoom;
+    source->otherFitWidth = prefs.width;
     r.step = prefs.step;
     r.fit_width = prefs.width;
     history.beginGroup(QUrl::toPercentEncoding(source->path));
     r.page = prefs.resume ? qBound(1, history.value("page", 1).toInt(), count) : 1;
     if (fromSession && prefs.resume) {
         source->spread = history.value("spread", false).toBool();
+        source->otherZoom = qBound(20, history.value("other_zoom", prefs.zoom).toInt(), 800);
+        source->otherFitWidth = history.value("other_fit_width", prefs.width).toBool();
+        source->otherX = qBound(0, history.value("other_x").toInt(), 32000);
         r.zoom = qBound(20, history.value("zoom", prefs.zoom).toInt(), 800);
         r.fit_width = history.value("fit_width", prefs.width).toBool();
         r.width = qBound(0, history.value("width").toInt(), 32000);

@@ -319,6 +319,11 @@ void Window::action(QString key) {
         const bool dark = op == "dark" ? !prefs.darkPages : op == "set dark";
         if (prefs.darkPages == dark) return;
         prefs.darkPages = dark;
+        if (dark == prefs.effective.value("dark").toBool(true))
+            history.remove("appearance/dark");
+        else
+            history.setValue("appearance/dark", dark);
+        history.sync();
         if (!preview.isNull()) preview.invertPixels();
         if (mode == Library) notice(dark ? "Inverted page colors" : "Original page colors", 1400);
         render();
@@ -340,15 +345,17 @@ void Window::action(QString key) {
     else if (op == "define" && key == "d" && dictionary.isHidden() && tab->r.pages &&
              tab->selection.text.trimmed().isEmpty()) {
         auto &r = tab->r;
-        if (!r.fit_width && r.paper_h && tab->pages.contains(r.page)) {
-            auto next = r;
-            auto size = tab->pages.value(r.page).size;
-            next.width = tab->spread ? width() : qMax(1, (width() - pageGap) / 2);
-            leaf_layout(&next, size.width(), size.height());
-            r.y = qRound64(double(r.y) * next.paper_h / r.paper_h);
-        }
         tab->spread = !tab->spread;
-        tab->r.x = 0;
+        std::swap(r.zoom, tab->otherZoom);
+        std::swap(r.fit_width, tab->otherFitWidth);
+        std::swap(r.x, tab->otherX);
+        r.width = tab->spread ? width() / 2 : width();
+        if (r.paper_h && tab->pages.contains(r.page)) {
+            auto size = tab->pages.value(r.page).size;
+            auto previousHeight = r.paper_h;
+            leaf_layout(&r, size.width(), size.height());
+            r.y = qRound64(double(r.y) * r.paper_h / previousHeight);
+        }
         changed(old);
     } else if (op == "define") {
         if (dictionary.isHidden())

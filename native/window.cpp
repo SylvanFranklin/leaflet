@@ -41,6 +41,7 @@ Window::Window() : configDir(directory()), history(statePath(), QSettings::IniFo
         setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
     }
 #endif
+    setAttribute(Qt::WA_OpaquePaintEvent);
     setWindowTitle("Leaflet");
     setWindowIcon(QIcon(":/assets/leaflet.png"));
     setFont(readerFont());
@@ -581,7 +582,8 @@ void Window::help() {
     line("/   n N   Esc", "Search, next, previous, picker");
     line("s   S", "Fit page width or show the whole page");
     line("K J   + −   zz", "Zoom in or out, center vertically");
-    line("y   d   D", "Copy selection, toggle dictionary, open Lung Collapse");
+    line("d", "Toggle two-page view or look up selected text");
+    line("y   D", "Copy selection, open Lung Collapse");
     line("i / I   F", "Invert document colors, fullscreen");
     line("?   q", "Help or quit");
     dialog->show();

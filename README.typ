@@ -46,7 +46,7 @@ Find either collection with `@papers` or `@textbooks` in the library.
 #table(
   columns: (35%,65%), stroke: none, inset: 4pt,
   fill: (_,y) => if calc.even(y) { rgb("#f7edef") },
-  [`j k h l` · `Ctrl-d/u`], [Scroll down, up, left, right or move half a screen.],
+  [`j k h l` · `Ctrl-d/u`], [Scroll down, up, left, right or move half a screen. Trackpad momentum carries across pages.],
   [`← →` · Space · `Ctrl-f/b`], [Move by page. Press `3` then Right to advance three pages.],
   [`gg` · `G` · `42G`], [Go to the first, last or specified page.],
   [`s` · `S` · `K J` · `+ -`], [Fit width (`s` or `w`) or page (`S`). Zoom in (`K` or `+`) or out (`J` or `-`).],
@@ -55,7 +55,7 @@ Find either collection with `@papers` or `@textbooks` in the library.
   [`ma` · `'a` · `Ctrl-o/i`], [Set or recall mark a. Jump back or forward.],
   [`/` · `n N` · Escape], [Search document text, visit hits or return to the picker.],
   [`f` · `p`], [Type a link label to follow or preview. Press Return to jump from a preview or Escape to dismiss. Right-click an internal link to preview it.],
-  [`y` · `d` / `D`], [Drag or double-click to select. Copy with `y`. Press `D` to look up the selection or type a word. Press Return to edit a lookup, `D` or Escape to dismiss it.],
+  [`y` · `d` / `D`], [Drag or double-click to select. Copy with `y`. With no selection, `d` toggles two pages side by side. With text selected, `d` looks it up and `D` opens Lung Collapse.],
   [`i` / `I` · `F`], [Invert page and preview colors or toggle fullscreen. The picker, panels and page margins stay black.],
   [`?` · `⌘O` · `q`], [Show shortcuts, open a path or quit.],
 )
@@ -129,7 +129,7 @@ Dictionary lookup checks the optional `reader.dictionary` glossary first
 (one word, a tab, then the definition per line). On macOS it then asks
 Lung Collapse, if installed in `~/Applications` or `/Applications`, through
 `LungCollapse --define WORD`. The fallbacks are macOS Dictionary Services and
-local WordNet files. Use `d` for the panel. Use `D` to open the selected word,
+local WordNet files. Use `d` on selected text or choose Define selection or word in the command palette. Use `D` to open the selected word,
 or the word in the panel, in the Lung Collapse app. On Debian install `wordnet-base`.
 PDF and DjVu support outlines and embedded links. Search, selection and
 lookup from the page require embedded text. Leaflet does not perform OCR.

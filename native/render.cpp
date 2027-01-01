@@ -2,16 +2,31 @@
 #include <cmath>
 
 QRect Window::paper() const {
-    const auto &r = tab->r;
-    return {int(std::max<int64_t>(0, (r.width - r.paper_w) / 2) - r.x),
-            viewport().top() + int(std::max<int64_t>(0, (r.height - r.paper_h) / 2) - r.y), int(r.paper_w),
-            int(r.paper_h)};
+    return tiles.value(tab->r.page).rect;
 }
-QPointF Window::position(QPointF point) const {
-    auto delta = point - paper().topLeft();
-    auto size = tab->pages.value(tab->r.page).size;
-    return {delta.x() * size.width() / qMax(1, paper().width()),
-            delta.y() * size.height() / qMax(1, paper().height())};
+int Window::pageAt(QPoint point) const {
+    for (auto [page, tile] : tiles.asKeyValueRange())
+        if (tile.column.contains(point) && tile.rect.contains(point) && !tile.image.isNull()) return page;
+    return 0;
+}
+bool Window::activatePage(QPoint point) {
+    int page = pageAt(point);
+    if (!page) return false;
+    if (page != tab->r.page) {
+        int old = tab->r.page;
+        tab->r.page = page;
+        tab->r.y = viewport().top() - tiles.value(page).rect.top();
+        changed(old);
+    }
+    return true;
+}
+QPointF Window::position(QPointF point, int page) const {
+    if (!page) page = tab->r.page;
+    auto rect = tiles.value(page).rect;
+    auto delta = point - rect.topLeft();
+    auto size = tab->pages.value(page).size;
+    return {delta.x() * size.width() / qMax(1, rect.width()),
+            delta.y() * size.height() / qMax(1, rect.height())};
 }
 static QString cacheKey(quint64 id, int page, const leaflet_Raster &a, bool dark) {
     return QString("%1/%2/%3/%4/%5/%6/%7/%8/%9")
@@ -46,116 +61,194 @@ Document *Window::engine(const TabPtr &source) {
     return engines.object(source->id);
 }
 
-void Window::render() {
-    if (!tab->r.pages || libraryVisible()) return;
-    leaf_viewport(&tab->r, width(), viewport().height());
-    auto page = int(tab->r.page);
-    if (!tab->pages.contains(page)) {
-        auto token = "info" + QString::number(page);
-        if (requested == token) return;
-        requested = token;
-        auto seq = ++renderID;
-        renderer.start(
-            [this, page, source = tab, seq] {
-                if (seq != renderID) return;
-                auto *document = engine(source);
-                if (!document) return;
-                auto meta = document->info(page);
-                QMetaObject::invokeMethod(this, [this, page, seq, meta] {
-                    if (seq != renderID) return;
-                    tab->pages.insert(page, meta);
-                    if (tab->r.page == page) {
-                        if (tab->hit >= 0 && tab->hit < tab->hits.size() && tab->hits[tab->hit].page == page)
-                            focusHit(tab->hit);
-                        else
-                            render();
-                    }
-                });
-            },
-            1);
-        return;
+bool Window::ensurePage(int page) {
+    if (tab->pages.contains(page)) {
+        auto size = tab->pages.value(page).size;
+        return !size.isEmpty() && std::isfinite(size.width() + size.height());
     }
-    auto size = tab->pages.value(page).size;
-    if (!size.isValid() || size.isEmpty() || !std::isfinite(size.width() + size.height())) {
-        notice("Invalid page dimensions");
-        return;
-    }
-    leaf_layout(&tab->r, size.width(), size.height());
-    auto ratio = devicePixelRatioF();
-    auto a = leaf_raster(&tab->r, ratio);
-    bool dark = prefs.darkPages;
-    auto key = cacheKey(tab->id, page, a, dark);
-    update();
-    if (requested == key) return;
-    requested = key;
-    auto seq = ++renderID;
-    auto showFrame = [this, page, a, dark](const QImage &image) {
-        frame = image;
-        framePage = page;
-        frameDark = dark;
-        frameSize = {int(a.width), int(a.height)};
-        frameClip = region(a);
-        update();
-    };
-    if (auto cached = images.object(key))
-        showFrame(*cached);
-    else {
-        renderer.start(
-            [this, source = tab, seq, page, a, key, dark, showFrame] {
-                if (seq != renderID) return;
-                auto *document = engine(source);
-                if (!document) return;
-                auto image = document->render(page, QSize(a.width, a.height), region(a), dark);
-                auto error = document->error;
-                QMetaObject::invokeMethod(this, [this, seq, image, key, error, showFrame] {
-                    if (seq != renderID) return;
-                    if (image.isNull()) {
-                        notice(error.isEmpty() ? "Cannot render page" : error);
-                        return;
-                    }
-                    showFrame(image);
-                    images.insert(key, new QImage(image), int(image.sizeInBytes() / 1024) + 1);
-                });
-            },
-            1);
-    }
-    // Prefetch one neighbor in the direction of travel, at its own aspect ratio.
-    int next = page + tab->direction;
-    if (next < 1 || next > tab->r.pages || tab->r.zoom > 150) return;
-    auto state = tab->r;
-    state.x = state.y = 0;
-    if (tab->pages.contains(next)) {
-        auto sz = tab->pages.value(next).size;
-        if (sz.isEmpty()) return;
-        leaf_layout(&state, sz.width(), sz.height());
-        if (images.contains(cacheKey(tab->id, next, leaf_raster(&state, ratio), dark))) return;
-    }
+    if (loading.contains(page)) return false;
+    loading.insert(page);
     renderer.start(
-        [this, source = tab, seq, next, state, ratio, dark]() mutable {
+        [this, page, source = tab, seq = renderID.load()] {
             if (seq != renderID) return;
             auto *document = engine(source);
-            if (!document) return;
-            auto meta = document->info(next);
-            if (meta.size.isEmpty() || !std::isfinite(meta.size.width() + meta.size.height())) return;
-            leaf_layout(&state, meta.size.width(), meta.size.height());
-            auto plan = leaf_raster(&state, ratio);
-            if (seq != renderID || region(plan).size() != QSize(plan.width, plan.height)) return;
-            auto image = document->render(next, QSize(plan.width, plan.height), region(plan), dark);
-            auto key = cacheKey(source->id, next, plan, dark);
-            QMetaObject::invokeMethod(this, [this, source, next, meta, image, key] {
-                if (source != tab || image.isNull()) return;
-                tab->pages.insert(next, meta);
-                images.insert(key, new QImage(image), int(image.sizeInBytes() / 1024) + 1);
+            auto meta = document ? document->info(page) : PageInfo{};
+            QMetaObject::invokeMethod(this, [this, page, seq, meta] {
+                if (seq != renderID) return;
+                loading.remove(page);
+                tab->pages.insert(page, meta);
+                if (!ensurePage(page)) {
+                    notice("Invalid page dimensions");
+                    return;
+                }
+                if (tab->r.page == page && !tab->scrolling && tab->hit >= 0 && tab->hit < tab->hits.size() &&
+                    tab->hits[tab->hit].page == page)
+                    focusHit(tab->hit);
+                else
+                    render();
             });
         },
-        -1);
+        2);
+    return false;
+}
+
+void Window::render() {
+    auto &r = tab->r;
+    if (!r.pages || libraryVisible()) return;
+    constexpr int gap = pageGap;
+    int columns = tab->spread ? 2 : 1;
+    leaf_viewport(&r, tab->spread ? qMax(1, (width() - gap) / 2) : width(), viewport().height());
+    int first = int(r.page) - (int(r.page) - 1) % columns;
+    // Both columns share a baseline for scrolling, even on mixed-size documents.
+    auto rowHeight = [&](int start) {
+        int height = 0;
+        for (int n = start; n < start + columns && n <= r.pages; ++n) {
+            if (!ensurePage(n)) return 0;
+            auto size = tab->pages.value(n).size;
+            auto state = r;
+            leaf_layout(&state, size.width(), size.height());
+            height = qMax(height, int(state.paper_h));
+        }
+        return height;
+    };
+    int h = rowHeight(first);
+    if (!h) return;
+    if (tab->scrolling) {
+        // Carry the remaining pixels across as many rows as the gesture crossed.
+        // Missing sizes resume here when the renderer supplies the metadata.
+        auto offset = r.y;
+        while (offset >= h + gap && first + columns <= r.pages) {
+            int next = rowHeight(first + columns);
+            if (!next) return;
+            offset -= h + gap;
+            first += columns;
+            h = next;
+        }
+        while (offset < 0 && first > 1) {
+            int prev = rowHeight(first - columns);
+            if (!prev) return;
+            offset += prev + gap;
+            first -= columns;
+            h = prev;
+        }
+        r.y = offset;
+        tab->scrolling = false;
+        if (r.page < first || r.page >= first + columns) {
+            int old = r.page;
+            r.page = first;
+            changed(old);
+            return;
+        }
+    }
+    if (first == 1) r.y = std::max<int64_t>(0, r.y);
+    if (first + columns > r.pages) r.y = std::min<int64_t>(r.y, std::max<int64_t>(0, h - r.height));
+    auto size = tab->pages.value(r.page).size;
+    leaf_layout(&r, size.width(), size.height());
+    QMap<int, Tile> visible;
+    auto place = [&](int page, int column, int top) {
+        auto sz = tab->pages.value(page).size;
+        auto state = r;
+        leaf_layout(&state, sz.width(), sz.height());
+        int left = column * (r.width + gap) + std::max<int64_t>(0, (r.width - state.paper_w) / 2) - state.x;
+        auto &tile = visible[page];
+        tile = tiles.value(page);
+        tile.rect = QRect(left, top, state.paper_w, state.paper_h);
+        tile.column = QRect(column * (r.width + gap), viewport().top(), r.width, r.height);
+        state.y = std::clamp<int64_t>(viewport().top() - top, 0,
+                                      std::max<int64_t>(0, state.paper_h - state.height));
+        requestTile(page, state, tile);
+    };
+    auto placeRow = [&](int start, int top) {
+        for (int i = 0; i < columns && start + i <= r.pages; ++i)
+            place(start + i, i, top);
+    };
+    const int origin = viewport().top() - r.y;
+    placeRow(first, origin);
+    missingRow = false;
+    const int overscan = qMax(300, viewport().height() / 2);
+    int top = origin + h + gap;
+    for (int n = first + columns; n <= r.pages && top < viewport().bottom() + overscan; n += columns) {
+        int height = rowHeight(n);
+        if (!height) {
+            missingRow = top <= viewport().bottom() && !loading.isEmpty();
+            break;
+        }
+        placeRow(n, top);
+        top += height + gap;
+    }
+    top = origin;
+    for (int n = first - columns; n > 0 && top > viewport().top() - overscan; n -= columns) {
+        int height = rowHeight(n);
+        if (!height) {
+            missingRow |= top - gap > viewport().top() && !loading.isEmpty();
+            break;
+        }
+        top -= height + gap;
+        placeRow(n, top);
+    }
+    tiles.swap(visible);
+    syncFrame();
+    update();
+}
+
+void Window::requestTile(int page, const leaflet_Reader &state, Tile &tile) {
+    const bool dark = prefs.darkPages;
+    auto plan = leaf_raster(&state, devicePixelRatioF());
+    auto key = cacheKey(tab->id, page, plan, dark);
+    if (tile.key == key) return;
+    tile.key = key;
+    tile.job.reset();
+    auto show = [plan, dark](Tile &target, const QImage &image) {
+        target.job.reset();
+        target.image = image;
+        target.dark = dark;
+        target.size = QSize(plan.width, plan.height);
+        target.clip = region(plan);
+    };
+    if (auto *cached = images.object(key)) {
+        show(tile, *cached);
+        return;
+    }
+    // Skip queued raster jobs once their tile has scrolled out of the working set.
+    tile.job = std::make_shared<int>(page);
+    renderer.start(
+        [this, source = tab, seq = renderID.load(), page, plan, key, dark, show,
+         job = std::weak_ptr(tile.job)] {
+            if (seq != renderID || job.expired()) return;
+            auto *document = engine(source);
+            if (!document) return;
+            auto image = document->render(page, QSize(plan.width, plan.height), region(plan), dark);
+            auto error = document->error;
+            QMetaObject::invokeMethod(this, [this, seq, page, key, image, error, show] {
+                if (seq != renderID || tiles.value(page).key != key) return;
+                if (image.isNull()) {
+                    tiles[page].job.reset();
+                    notice(error.isEmpty() ? "Cannot render page" : error);
+                    return;
+                }
+                show(tiles[page], image);
+                images.insert(key, new QImage(image), int(image.sizeInBytes() / 1024) + 1);
+                if (tab->r.page == page) syncFrame();
+                update();
+            });
+        },
+        tile.rect.intersects(viewport()) ? 1 : -1);
+}
+
+void Window::syncFrame() {
+    auto tile = tiles.value(tab->r.page);
+    requested = tile.key;
+    frame = tile.image;
+    framePage = frame.isNull() ? 0 : int(tab->r.page);
+    frameSize = tile.size;
+    frameDark = tile.dark;
 }
 
 void Window::changed(int old) {
     scheduleSessionSave();
     if (tab->r.page != old) {
         resetHints();
-        tab->direction = tab->r.page > old ? 1 : -1;
+        tab->scrolling = false;
         ++selectID;
         tab->selection = {};
         dragging = false;
@@ -165,6 +258,7 @@ void Window::changed(int old) {
 }
 void Window::jump(int page, bool record) {
     int old = tab->r.page;
+    tab->scrolling = false;
     tab->r.page = qBound(1, page, int(tab->r.pages));
     if (record && old != tab->r.page) {
         tab->back << old;

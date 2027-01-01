@@ -26,12 +26,11 @@ priv fn write_result(value: str, mut dst: [u8]) -> u64 {
 }
 
 // A width change in reading mode should leave the same text at the top.
-// The end-of-previous-page sentinel is resolved by layout once its size is known.
 @export("leaf_viewport")
 pub fn viewport(mut r: Reader, width: i64, height: i64) {
     if r.fit_width == 1 && r.width > 0 && width != r.width {
         r.x = (r.x * width + r.width / 2) / r.width
-        if r.y != 32000 { r.y = (r.y * width + r.width / 2) / r.width }
+        r.y = (r.y * width + (if r.y < 0 { -r.width } else { r.width }) / 2) / r.width
     }
     r.width = width
     r.height = height
@@ -46,7 +45,6 @@ pub fn layout(mut r: Reader, w: f64, h: f64) {
     r.paper_w = std.num.max(1, (w * scale + 0.5).to_i64())
     r.paper_h = std.num.max(1, (h * scale + 0.5).to_i64())
     r.x = std.num.clamp(r.x, 0, std.num.max(0, r.paper_w - r.width))
-    r.y = std.num.clamp(r.y, 0, std.num.max(0, r.paper_h - r.height))
 }
 
 priv fn jump(mut r: Reader, page: i64) -> str {
@@ -57,17 +55,9 @@ priv fn jump(mut r: Reader, page: i64) -> str {
 }
 
 priv fn vertical(mut r: Reader, delta: i64) -> str {
-    let end = std.num.max(0, r.paper_h - r.height)
-    if delta > 0 && r.y >= end && r.page < r.pages {
-        r.page += 1
-        r.y = 0
-    } else if delta < 0 && r.y == 0 && r.page > 1 {
-        r.page -= 1
-        r.y = 32000
-    } else {
-        r.y = std.num.clamp(r.y + delta, 0, end)
-    }
-    "draw"
+    // The view resolves this offset against the actual heights of adjacent rows.
+    r.y += delta
+    "scroll"
 }
 
 priv fn magnify(mut r: Reader, percent: i64) -> str {

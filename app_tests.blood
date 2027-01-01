@@ -48,12 +48,12 @@ test "fit width and scrolling across different page sizes" {
     assert key(mut r, "w") == "draw"
     layout(mut r, 300.0, 800.0)
     assert r.paper_w == 640 && r.paper_h == 1707
-    assert key(mut r, "k") == "draw"
+    assert key(mut r, "k") == "scroll"
     viewport(mut r, 480, 824)
     layout(mut r, 300.0, 600.0)
-    assert r.y == 136 && r.page == 1
-    assert key(mut r, "j") == "draw"
-    assert r.page == 2 && r.y == 0
+    assert r.y == -30 && r.page == 2
+    assert key(mut r, "j") == "scroll"
+    assert r.page == 2 && r.y == 10
 }
 
 test "escape cancels a count and clears the pending mark key" {
@@ -80,7 +80,7 @@ test "boundaries and command line parsing" {
     assert key(mut r, "i") == "dark" && key(mut r, "I") == "dark"
     assert key(mut r, "d") == "define" && key(mut r, "D") == "collapse"
     assert key(mut r, "C-i") == "forward"
-    assert key(mut r, "C-d") == "draw"
+    assert key(mut r, "C-d") == "scroll"
 }
 
 test "reading keys fit the current page and reserve f for link hints" {
@@ -88,7 +88,7 @@ test "reading keys fit the current page and reserve f for link hints" {
     assert key(mut r, "s") == "draw"
     layout(mut r, 600.0, 900.0)
     assert r.paper_w == r.width && r.paper_h == 960
-    assert key(mut r, "j") == "draw"
+    assert key(mut r, "j") == "scroll"
     assert key(mut r, "s") == "draw"
     assert r.y == 40
     assert key(mut r, "f") == "links"

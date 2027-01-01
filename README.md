@@ -20,7 +20,8 @@ Leaflet reopens your PDF and DjVu tabs in order and returns to the last active d
 
 | Keys | Action |
 | --- | --- |
-| `j` / `k` | Scroll down or up |
+| `j` / `k` | Scroll continuously down or up across pages |
+| `d` | Toggle two pages side by side, or look up selected text |
 | `K` / `J` | Zoom in or out by 10 percentage points |
 | `s` / `S` | Fit the width or the whole page |
 | `←` / `→` | Turn pages |

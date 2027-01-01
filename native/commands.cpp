@@ -337,7 +337,20 @@ void Window::action(QString key) {
         open(op.mid(5));
     else if (op.startsWith("define "))
         define(op.mid(7));
-    else if (op == "define") {
+    else if (op == "define" && key == "d" && dictionary.isHidden() && tab->r.pages &&
+             tab->selection.text.trimmed().isEmpty()) {
+        auto &r = tab->r;
+        if (!r.fit_width && r.paper_h && tab->pages.contains(r.page)) {
+            auto next = r;
+            auto size = tab->pages.value(r.page).size;
+            next.width = tab->spread ? width() : qMax(1, (width() - pageGap) / 2);
+            leaf_layout(&next, size.width(), size.height());
+            r.y = qRound64(double(r.y) * next.paper_h / r.paper_h);
+        }
+        tab->spread = !tab->spread;
+        tab->r.x = 0;
+        changed(old);
+    } else if (op == "define") {
         if (dictionary.isHidden())
             define(tab->selection.text);
         else
@@ -353,7 +366,10 @@ void Window::action(QString key) {
             tab->back << old;
             tab->forward.clear();
         }
-        if (op == "jump" || op == "draw") changed(old);
+        if (op == "jump" || op == "draw" || op == "scroll") {
+            tab->scrolling = op == "scroll";
+            changed(old);
+        }
         if (op == "info")
             notice(QString("%1   %2 / %3   %4 %5%")
                        .arg(QFileInfo(tab->path).fileName())

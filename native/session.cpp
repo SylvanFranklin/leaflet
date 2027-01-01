@@ -62,6 +62,7 @@ void Window::save(const TabPtr &source) {
     if (!r.pages) return;
     history.beginGroup(QUrl::toPercentEncoding(source->path));
     history.setValue("page", int(r.page));
+    history.setValue("spread", source->spread);
     history.setValue("zoom", int(r.zoom));
     history.setValue("fit_width", bool(r.fit_width));
     history.setValue("width", int(r.width));
@@ -83,11 +84,12 @@ void Window::restoreView(const TabPtr &source, int count, bool fromSession) {
     history.beginGroup(QUrl::toPercentEncoding(source->path));
     r.page = prefs.resume ? qBound(1, history.value("page", 1).toInt(), count) : 1;
     if (fromSession && prefs.resume) {
+        source->spread = history.value("spread", false).toBool();
         r.zoom = qBound(20, history.value("zoom", prefs.zoom).toInt(), 800);
         r.fit_width = history.value("fit_width", prefs.width).toBool();
         r.width = qBound(0, history.value("width").toInt(), 32000);
         r.x = qBound(0, history.value("x").toInt(), 32000);
-        r.y = qBound(0, history.value("y").toInt(), 32000);
+        r.y = qBound(-32000, history.value("y").toInt(), 32000);
     }
     history.beginGroup("marks");
     for (const auto &key : history.childKeys())

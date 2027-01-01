@@ -24,7 +24,7 @@ const QVector<Entry> entries{
     {"Search document", "/"},
     {"Next search result", "n"},
     {"Previous search result", "N"},
-    {"Define selection or word", "d", Scope::Global},
+    {"Define selection or word", ":define", Scope::Global},
     {"Open Lung Collapse", "D", Scope::Global},
     {"Copy selection", "y"},
     {"Follow link", "f"},

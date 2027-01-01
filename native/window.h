@@ -127,7 +127,8 @@ class Window : public QWidget {
         Selection selection;
         QVector<Hit> hits;
         QHash<int, QPair<int, int>> hitRanges;
-        int hit = -1, direction = 1;
+        int hit = -1;
+        bool spread = false, scrolling = false;
         bool searching = false, pendingHit = false;
         std::atomic_uint query = 0;
         Tab(quint64 id = 0, QString path = {}, QString password = {})
@@ -177,12 +178,28 @@ class Window : public QWidget {
     QPointF anchor;
     QCache<QString, QImage> images;
     QImage frame;
-    QRect frameClip;
+    static constexpr int pageGap = 12;
+    struct Tile {
+        QRect rect, column, clip;
+        std::shared_ptr<int> job;
+        QSize size;
+        QString key;
+        QImage image;
+        bool dark = false;
+    };
+    QMap<int, Tile> tiles, painted;
+    bool missingRow = false;
+    QSet<int> loading;
+    void requestTile(int page, const leaflet_Reader &state, Tile &tile);
+    void syncFrame();
+    bool ensurePage(int page);
+    int pageAt(QPoint point) const;
+    bool activatePage(QPoint point);
     QSize frameSize;
     int framePage = 0;
     bool frameDark = false;
     QString requested;
-    qint64 lastTurn = 0;
+
     // Only the serial renderer touches native handles. Share a bounded working
     // set across tabs, independent of how many files the user has open.
     QCache<quint64, Document> engines{3};
@@ -197,7 +214,7 @@ class Window : public QWidget {
     QRect promptBox() const;
     int indexAt(QPoint point) const;
     QRect paper() const;
-    QPointF position(QPointF point) const;
+    QPointF position(QPointF point, int page = 0) const;
     int capacity() const;
     void save(const TabPtr &source);
     void restoreView(const TabPtr &source, int count, bool fromSession);

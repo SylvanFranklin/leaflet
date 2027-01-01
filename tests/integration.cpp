@@ -359,7 +359,7 @@ class Smoke {
         QTest::keyClicks(&w, "t");
         QTest::keyClick(&w.input, Qt::Key_3, Qt::ControlModifier);
         CHECK(w.mode == Window::Reading && w.tab->path == c && w.input.isHidden());
-        QTest::keyClicks(&w, "d");
+        w.action(":define");
         QTest::keyClick(&w.dictionary.word, Qt::Key_2, Qt::ControlModifier);
         CHECK(w.dictionary.isHidden() && w.tab->path == b);
         QTest::keyClick(&w, Qt::Key_9, Qt::ControlModifier);
@@ -847,6 +847,59 @@ class Smoke {
         WAIT(w.mode == Window::Reading && w.framePage == 1);
         CHECK(!w.onlyPapers.isVisible() && !w.onlyTypst.isVisible() && !w.onlyOutline.isVisible());
     }
+    static void continuousPages(Window &w) {
+        auto wheel = [&](int dy) {
+            QWheelEvent event(QPointF(100,100), QPointF(100,100), QPoint(0,dy), {},
+                              Qt::NoButton, Qt::NoModifier, Qt::ScrollMomentum, false);
+            QApplication::sendEvent(&w, &event);
+        };
+        WAIT(!w.tiles.value(2).image.isNull());
+        int stride = w.tiles.value(2).rect.top() - w.paper().top();
+        WAIT(w.ensurePage(3));
+        // Force a cold page during a fast flick. The previous view must stay
+        // on screen while the serial renderer is busy.
+        const auto before = w.grab().toImage();
+        QSemaphore blocked, resume;
+        w.renderer.start([&] {
+            blocked.release();
+            resume.acquire();
+        }, 5);
+        CHECK(blocked.tryAcquire(1, 5000));
+        w.images.clear();
+        wheel(-2 * stride);
+        CHECK(w.tab->r.page == 3 && w.tiles.value(3).image.isNull());
+        CHECK(w.grab().toImage() == before);
+        resume.release();
+        WAIT(w.framePage == 3);
+        CHECK(w.grab().toImage() != before);
+        w.jump(1, false);
+        WAIT(w.framePage == 1 && !w.tiles.value(2).image.isNull());
+        wheel(-73);
+        CHECK(w.tab->r.page == 1 && w.tab->r.y == 73);
+        CHECK(w.tiles.value(2).rect.top() == w.viewport().top() + stride - 73);
+        CHECK(w.tiles.value(2).rect.intersects(w.viewport()));
+        wheel(-stride);
+        CHECK(w.tab->r.page == 2 && w.tab->r.y == 73);
+        wheel(90);
+        CHECK(w.tab->r.page == 1 && w.tab->r.y == stride - 17);
+        CHECK(w.tiles.value(2).rect.top() == w.viewport().top() + 17);
+        wheel(stride);
+        CHECK(w.tab->r.y == 0);
+        QTest::keyClicks(&w, "d");
+        CHECK(w.tab->spread && w.dictionary.isHidden());
+        WAIT(w.tiles.value(2).size.width() == qRound(w.tiles.value(2).rect.width() * w.devicePixelRatioF()));
+        auto right = w.tiles.value(2).rect;
+        CHECK(w.paper().right() < right.left() && w.paper().top() == right.top());
+        QTest::mouseClick(&w, Qt::LeftButton, Qt::NoModifier, right.center());
+        CHECK(w.tab->r.page == 2 && w.paper() == right);
+        WAIT(!w.tiles.value(3).image.isNull());
+        wheel(-41);
+        CHECK(w.tiles.value(1).rect.top() == right.top() - 41 && w.paper().top() == right.top() - 41);
+        QTest::keyClicks(&w, "d");
+        CHECK(!w.tab->spread && w.tab->r.page == 2);
+        w.jump(1, false);
+        WAIT(w.framePage == 1);
+    }
     static void dictionary(Window &w, const QString &glossary) {
         auto &panel = w.dictionary;
         const auto page = w.grab().toImage();
@@ -867,7 +920,7 @@ class Smoke {
         QCoreApplication::processEvents();
         CHECK(panel.isHidden() && panel.result.toPlainText().isEmpty());
         w.tab->selection = {};
-        QTest::keyClicks(&w, "d");
+        w.action(":define");
         CHECK(panel.isVisible() && panel.word.isVisible() && panel.result.isHidden());
         CHECK(w.focusWidget() == &panel.word);
         QTest::keyClicks(w.focusWidget(), "dogwood");
@@ -884,7 +937,7 @@ class Smoke {
         WAIT(panel.result.toPlainText() == "a tree");
         QTest::keyClick(&panel.result, Qt::Key_Escape);
         CHECK(panel.isHidden() && w.mode == Window::Reading && w.grab().toImage() == page);
-        QTest::keyClicks(&w, "d");
+        w.action(":define");
         QTest::keyClick(&panel.word, Qt::Key_Escape);
         CHECK(panel.isHidden());
 #ifdef Q_OS_MACOS
@@ -1206,6 +1259,7 @@ class Smoke {
             if (qApp->platformName() == "cocoa") CHECK(checkLights(&w, false));
 #endif
             w.grab().save("reader.png");
+            continuousPages(w);
             QTest::keyClicks(&w, "s");
             CHECK(w.tab->r.fit_width == 1 && w.tab->r.paper_w == w.width() &&
                   w.tab->r.paper_h > w.tab->r.height);

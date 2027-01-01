@@ -209,25 +209,55 @@ void DictionaryPanel::paintEvent(QPaintEvent *) {
 
 void Window::drawPage(QPainter &p) {
     const bool dark = prefs.darkPages;
-    p.save();
-    if (framePage == tab->r.page && frameDark == dark && !frame.isNull()) {
-        auto page = paper();
-        p.fillRect(page, dark ? Qt::black : Qt::white);
-        double sx = double(page.width()) / frameSize.width(), sy = double(page.height()) / frameSize.height();
-        p.drawImage(QRectF(page.x() + frameClip.x() * sx, page.y() + frameClip.y() * sy,
-                           frameClip.width() * sx, frameClip.height() * sy),
-                    frame);
-        auto sz = tab->pages.value(tab->r.page).size;
+    // Retain the last complete view until even the newly exposed strips have
+    // pixels. QImage shares its backing storage, including for clipped rasters.
+    bool ready = !missingRow;
+    for (const auto &tile : std::as_const(tiles)) {
+        auto exposed = tile.rect.intersected(tile.column);
+        if (exposed.isEmpty() || !tile.job) continue;
+        if (tile.image.isNull() || tile.dark != dark) {
+            ready = false;
+            break;
+        }
+        QTransform transform;
+        transform.translate(tile.rect.x(), tile.rect.y());
+        transform.scale(double(tile.rect.width()) / tile.size.width(),
+                        double(tile.rect.height()) / tile.size.height());
+        if (!transform.mapRect(tile.clip).contains(exposed)) {
+            ready = false;
+            break;
+        }
+    }
+    if (ready) {
+        painted.clear();
+        for (auto [number, tile] : std::as_const(tiles).asKeyValueRange())
+            if (tile.rect.intersects(tile.column)) painted.insert(number, tile);
+    }
+    const auto &pages = painted.isEmpty() ? tiles : painted;
+    for (auto [number, tile] : pages.asKeyValueRange()) {
+        auto page = tile.rect;
+        if (!page.intersects(viewport())) continue;
+        auto clipped = page.intersected(tile.column);
+        p.fillRect(clipped, dark ? Qt::black : Qt::white);
+        if (tile.image.isNull()) continue;
+        p.save();
+        p.setClipRect(clipped, Qt::IntersectClip);
+        double sx = double(page.width()) / tile.size.width(), sy = double(page.height()) / tile.size.height();
+        p.drawImage(QRectF(page.x() + tile.clip.x() * sx, page.y() + tile.clip.y() * sy,
+                           tile.clip.width() * sx, tile.clip.height() * sy),
+                    tile.image);
+        auto sz = tab->pages.value(number).size;
         p.translate(page.topLeft());
         p.scale(page.width() / sz.width(), page.height() / sz.height());
-        auto range = tab->hitRanges.value(tab->r.page);
+        auto range = tab->hitRanges.value(number);
         for (int i = range.first; i < range.second; ++i)
             p.fillRect(tab->hits[i].box,
                        i == tab->hit ? QColor(255, 133, 40, 155) : QColor(255, 218, 41, 100));
-        for (auto box : tab->selection.boxes)
-            p.fillRect(box, QColor(76, 160, 246, 110));
+        if (number == tab->r.page)
+            for (auto box : tab->selection.boxes)
+                p.fillRect(box, QColor(76, 160, 246, 110));
+        p.restore();
     }
-    p.restore();
     if (mode != Reading) return;
     drawHints(p);
     if (!message.isEmpty() && hints.isEmpty() && !previewPage) {

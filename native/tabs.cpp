@@ -164,13 +164,16 @@ void Window::activate(const TabPtr &next) {
     closeDictionary();
     resetHints();
     dragging = false;
-    lastTurn = 0;
     message.clear();
     unsetCursor();
     ++selectID;
     if (mode == Library && tab->isSearch()) tab->library = libraryState();
     if (tab != next) {
         ++renderID;
+        tiles.clear();
+        painted.clear();
+        missingRow = false;
+        loading.clear();
         frame = {};
         framePage = 0;
         requested.clear();

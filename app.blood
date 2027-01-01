@@ -92,7 +92,7 @@ priv fn command(mut r: Reader, input: str) -> str {
         "q" | "quit" => "quit"
         "tabnew" | "tabclose" | "tabnext" | "tabprevious" => s
         "o" | "open" | "library" => "library"
-        "set dark" | "set light" | "dark" | "lights" | "reload" | "help" | "toc" | "marks" | "config" | "define" | "info" | "fullscreen" | "rescan" => s
+        "set dark" | "set light" | "dark" | "lights" | "reload" | "help" | "toc" | "marks" | "config" | "define" | "collapse" | "info" | "fullscreen" | "rescan" => s
         "fit" | "width" => {
             r.fit_width = if s == "width" { 1 } else { 0 }
             r.zoom = 100
@@ -159,7 +159,8 @@ priv fn key(mut r: Reader, k: str) -> str {
         "F" => "fullscreen"
         "o" | "C-p" => "library"
         "i" | "I" => "dark"
-        "d" | "D" => "define"
+        "d" => "define"
+        "D" => "collapse"
         "f" => "links"
         "p" => "preview"
         "]" => "next_chapter"

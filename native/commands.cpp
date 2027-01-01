@@ -342,7 +342,9 @@ void Window::action(QString key) {
             define(tab->selection.text);
         else
             closeDictionary();
-    } else if (op == "config")
+    } else if (op == "collapse")
+        openLungCollapse(dictionary.isHidden() ? tab->selection.text : dictionary.word.text());
+    else if (op == "config")
         QDesktopServices::openUrl(QUrl::fromLocalFile(configDir + "/leaflet/config.toml"));
     else if (op == "unknown")
         notice("Unknown command · ⌘K");

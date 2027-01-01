@@ -78,7 +78,7 @@ test "boundaries and command line parsing" {
     assert key(mut r, ":zoom invalid") == "unknown"
     assert key(mut r, ":set dark") == "set dark"
     assert key(mut r, "i") == "dark" && key(mut r, "I") == "dark"
-    assert key(mut r, "d") == "define" && key(mut r, "D") == "define"
+    assert key(mut r, "d") == "define" && key(mut r, "D") == "collapse"
     assert key(mut r, "C-i") == "forward"
     assert key(mut r, "C-d") == "draw"
 }

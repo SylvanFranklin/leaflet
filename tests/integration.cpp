@@ -359,7 +359,7 @@ class Smoke {
         QTest::keyClicks(&w, "t");
         QTest::keyClick(&w.input, Qt::Key_3, Qt::ControlModifier);
         CHECK(w.mode == Window::Reading && w.tab->path == c && w.input.isHidden());
-        QTest::keyClicks(&w, "D");
+        QTest::keyClicks(&w, "d");
         QTest::keyClick(&w.dictionary.word, Qt::Key_2, Qt::ControlModifier);
         CHECK(w.dictionary.isHidden() && w.tab->path == b);
         QTest::keyClick(&w, Qt::Key_9, Qt::ControlModifier);
@@ -853,7 +853,7 @@ class Smoke {
         const auto frame = w.frame.cacheKey();
         w.prefs.dictionary = glossary;
         w.tab->selection.text = "maple";
-        QTest::keyClicks(&w, "D");
+        QTest::keyClicks(&w, "d");
         WAIT(panel.isVisible() && panel.result.toPlainText() == "a tree");
         CHECK(w.focusWidget() == &panel.result);
         CHECK(panel.word.text() == "maple" && panel.box.contains(panel.result.geometry()));
@@ -861,8 +861,8 @@ class Smoke {
         QTest::keyClicks(w.focusWidget(), "d");
         CHECK(panel.isHidden() && w.grab().toImage() == page && w.focusWidget() == &w);
         // Closing a pending lookup must also discard its queued result.
-        w.action("D");
-        w.action("D");
+        w.action("d");
+        w.action("d");
         w.files.waitForDone();
         QCoreApplication::processEvents();
         CHECK(panel.isHidden() && panel.result.toPlainText().isEmpty());
@@ -884,9 +884,36 @@ class Smoke {
         WAIT(panel.result.toPlainText() == "a tree");
         QTest::keyClick(&panel.result, Qt::Key_Escape);
         CHECK(panel.isHidden() && w.mode == Window::Reading && w.grab().toImage() == page);
-        QTest::keyClicks(&w, "D");
-        QTest::keyClicks(&panel.word, "D");
+        QTest::keyClicks(&w, "d");
+        QTest::keyClick(&panel.word, Qt::Key_Escape);
         CHECK(panel.isHidden());
+#ifdef Q_OS_MACOS
+        // Intercept the URL so tests never launch the real app.
+        QStringList urls;
+        bool installed = true;
+        const auto launch = std::exchange(w.launch, [&](const QUrl &url) {
+            urls << url.toString(QUrl::FullyEncoded);
+            return installed;
+        });
+        w.tab->selection.text = "R&D\n lab";
+        QTest::keyClicks(&w, "D");
+        CHECK(panel.isHidden() && urls.size() == 1 &&
+              urls.takeLast() == "lung-collapse://define?word=R%26D%20lab");
+        w.tab->selection = {};
+        QTest::keyClicks(&w, "D");
+        CHECK(panel.isHidden() && urls.size() == 1 && urls.takeLast() == "lung-collapse://define");
+        w.action(":define maple");
+        WAIT(panel.result.toPlainText() == "a tree");
+        QTest::keyClicks(&panel.result, "D");
+        CHECK(panel.isHidden() && urls.size() == 1 && urls.takeLast() == "lung-collapse://define?word=maple");
+        installed = false;
+        w.tab->selection.text = "maple";
+        QTest::keyClicks(&w, "D");
+        WAIT(panel.isVisible() && panel.result.toPlainText() == "a tree");
+        QTest::keyClick(&panel.result, Qt::Key_Escape);
+        w.tab->selection = {};
+        w.launch = launch;
+#endif
         w.action(":define maple");
         WAIT(panel.result.toPlainText() == "a tree");
         QTest::mouseClick(&panel, Qt::LeftButton, Qt::NoModifier, QPoint(8, 12));
@@ -901,7 +928,7 @@ class Smoke {
         CHECK(panel.result.verticalScrollBar()->value() > 0 && w.tab->r.y == y);
         QTest::keyClicks(w.focusWidget(), "k");
         CHECK(panel.result.verticalScrollBar()->value() == 0);
-        QTest::keyClicks(w.focusWidget(), "D");
+        QTest::keyClicks(w.focusWidget(), "d");
         CHECK(panel.isHidden() && w.mode == Window::Reading);
         w.resize(size);
     }

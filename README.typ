@@ -129,7 +129,8 @@ Dictionary lookup checks the optional `reader.dictionary` glossary first
 (one word, a tab, then the definition per line). On macOS it then asks
 Lung Collapse, if installed in `~/Applications` or `/Applications`, through
 `LungCollapse --define WORD`. The fallbacks are macOS Dictionary Services and
-local WordNet files. On Debian install `wordnet-base`.
+local WordNet files. Use `d` for the panel. Use `D` to open the selected word,
+or the word in the panel, in the Lung Collapse app. On Debian install `wordnet-base`.
 PDF and DjVu support outlines and embedded links. Search, selection and
 lookup from the page require embedded text. Leaflet does not perform OCR.
 

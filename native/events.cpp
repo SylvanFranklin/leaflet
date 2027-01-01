@@ -27,7 +27,10 @@ bool Window::eventFilter(QObject *obj, QEvent *event) {
             }
             if (code == Qt::Key_D &&
                 (ctrl || !editing || (k->text() == "D" && dictionary.word.text().isEmpty()))) {
-                closeDictionary();
+                if (!ctrl && k->text() == "D")
+                    openLungCollapse(dictionary.word.text());
+                else
+                    closeDictionary();
                 return true;
             }
             if (!editing && (code == Qt::Key_Return || code == Qt::Key_Enter)) {
@@ -99,7 +102,10 @@ void Window::keyPressEvent(QKeyEvent *e) {
     }
     if (!commands.isHidden()) return;
     if (!dictionary.isHidden()) {
-        if (e->key() == Qt::Key_Escape || e->key() == Qt::Key_D) closeDictionary();
+        if (e->text() == "D")
+            openLungCollapse(dictionary.word.text());
+        else if (e->key() == Qt::Key_Escape || e->key() == Qt::Key_D)
+            closeDictionary();
         return;
     }
     if (mode != Reading) {

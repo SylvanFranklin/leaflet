@@ -417,6 +417,21 @@ void Window::closeDictionary() {
         input.setFocus();
 }
 
+// Without Lung Collapse, show the built-in panel instead.
+void Window::openLungCollapse(const QString &word) {
+    if (opening) return;
+#ifdef Q_OS_MACOS
+    QUrl url("lung-collapse://define");
+    const auto text = QString::fromLatin1(QUrl::toPercentEncoding(word.simplified()));
+    if (!text.isEmpty()) url.setQuery("word=" + text, QUrl::StrictMode);
+    if (launch(url)) {
+        closeDictionary();
+        return;
+    }
+#endif
+    define(word);
+}
+
 void Window::define(QString word) {
     if (opening) return;
     const auto id = ++lookupID;
@@ -566,7 +581,7 @@ void Window::help() {
     line("/   n N   Esc", "Search, next, previous, picker");
     line("s   S", "Fit page width or show the whole page");
     line("K J   + −   zz", "Zoom in or out, center vertically");
-    line("y   d / D", "Copy selection or toggle dictionary");
+    line("y   d   D", "Copy selection, toggle dictionary, open Lung Collapse");
     line("i / I   F", "Invert document colors, fullscreen");
     line("?   q", "Help or quit");
     dialog->show();

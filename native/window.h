@@ -229,6 +229,8 @@ class Window : public QWidget {
     void select(QPointF point, bool word);
     void define(QString word);
     void closeDictionary();
+    void openLungCollapse(const QString &word);
+    std::function<bool(const QUrl &)> launch = QDesktopServices::openUrl;
     void help();
     void drawPicker(QPainter &p);
     void drawPage(QPainter &p);
